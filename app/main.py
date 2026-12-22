@@ -1,119 +1,241 @@
-from fastapi import FastAPI, HTTPException
-from .schemas import ComplaintResponse, ComplaintStatus, ComplaintUpdate, Department, ComplaintCreate
-from datetime import datetime
+from typing import Annotated
+from fastapi import (
+    FastAPI,
+    Depends,
+    HTTPException,
+    Query,
+    Path,
+    Request
+)
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+from sqlalchemy.exc import (
+    IntegrityError,
+    OperationalError,
+    SQLAlchemyError
+)
+import crud
+from database import get_db
+from mappers import to_complaint_response
+from schemas import (
+    ComplaintCreate,
+    ComplaintUpdate,
+    ComplaintResponse,
+    ComplaintStatus,
+    DepartmentResponse,
+    AuditLogResponse
+)
+from dotenv import load_dotenv
+import os
 
-complaints: list[ComplaintResponse] = []
-app = FastAPI()
+load_dotenv()
+VERSION = os.environ["VERSION"]
+
+app = FastAPI(
+    title="MiniSARA",
+    description="Persistent Grievance Management API",
+    version=VERSION
+)
+
+DatabaseSession = Annotated[Session, Depends(get_db)]
+
+ComplaintID = Annotated[int, Path(gt=0)]
+
 
 @app.get("/")
-async def read_root():
-    return {"message": "Welcome to MiniSARA!"}
+def home():
+    return {"message": "Welcome to MiniSARA"}
+
 
 @app.get("/health")
-async def read_health():
+def health(db: DatabaseSession):
+    db.execute(text("SELECT 1"))
+
     return {
         "status": "running",
-        "version": "1.0.0"
+        "database": "connected",
+        "version": VERSION
     }
 
-@app.get("/stats")
-async def read_stats():
-    total_complaints = len(complaints)
-    pending_complaints = len([c for c in complaints if c["status"].lower() == "pending"])
-    resolved_complaints = len([c for c in complaints if c["status"].lower() == "resolved"])
 
-    return {
-        "total_complaints": total_complaints,
-        "pending_complaints": pending_complaints,
-        "resolved_complaints": resolved_complaints
-    }
+@app.get(
+    "/departments",
+    response_model=list[DepartmentResponse]
+)
+def get_departments(db: DatabaseSession):
+    departments = crud.get_departments(db)
 
-@app.get("/search")
-async def search_complaints(keyword: str):
     return [
-        c for c in complaints
-        if keyword.lower() in c["title"].lower()
+        DepartmentResponse.model_validate(d)
+        for d in departments
     ]
 
-@app.get("/about")
-async def about():
-    return {
-        "name": "MiniSARA",
-        "version": "1.0.0",
-        "author": "Ishaan Jog"
-    }
 
-@app.get("/departments")
-async def read_departments():
-    return ["Electrical", "Road", "Water", "Sanitation", "Other"]
-
-@app.get("/complaints", response_model=list[ComplaintResponse])
-async def get_complaints(
-        status: ComplaintStatus | None = None,
-        department: Department | None = None
+@app.get(
+    "/complaints",
+    response_model=list[ComplaintResponse]
+)
+def get_complaints(
+    db: DatabaseSession,
+    status: ComplaintStatus | None = None,
+    department: str | None = None,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=100)
 ):
-    result = complaints
-
-    if status is not None:
-        result = [
-            c for c in result
-            if c.status == status
-        ]
-
-    if department is not None:
-        result = [
-            c for c in result
-            if c.department == department
-        ]
-
-    return result
-
-@app.get("/complaints/{complaint_id}", response_model=ComplaintResponse)
-async def read_complaint(complaint_id: int):
-    for c in complaints:
-        if c.complaint_id == complaint_id:
-            return c
-    raise HTTPException(
-        status_code = 404,
-        detail = f"Complaint with id {complaint_id} not found"
+    complaints = crud.get_complaints(
+        db=db,
+        status=status,
+        department=department,
+        skip=skip,
+        limit=limit
     )
 
-@app.get("/departments/{dept_id}/complaints")
-async def read_department_complaints(dept_id: int, status: str = "Pending"):
-    return {
-        "dept_id": dept_id,
-        "status": status
-    }
+    return [
+        to_complaint_response(c)
+        for c in complaints
+    ]
 
-@app.post("/complaints", response_model=ComplaintResponse, status_code=201)
-async def create_complaint(complaint: ComplaintCreate):
-    comp_id = max((c.complaint_id for c in complaints), default = 0) + 1
-    for i in range(comp_id):
-        if i not in [c.complaint_id for c in complaints]:
-            comp_id = i
-            break
 
-    new_complaint = ComplaintResponse(
-        complaint_id=comp_id,
-        **complaint.model_dump(),
-        status = ComplaintStatus.PENDING,
-        created_at = datetime.now()
+@app.get(
+    "/complaints/{complaint_id}",
+    response_model=ComplaintResponse
+)
+def get_complaint(
+    complaint_id: ComplaintID,
+    db: DatabaseSession
+):
+    complaint = crud.get_complaint(
+        db, complaint_id
     )
 
-    complaints.append(new_complaint)
-    return new_complaint
+    if complaint is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Complaint not found"
+        )
 
-@app.patch("/complaints/{complaint_id}", response_model=ComplaintResponse)
-async def update_complaint(complaint_id: int, update: ComplaintUpdate):
-    for index, c in enumerate(complaints):
-        if c.complaint_id == complaint_id:
-            updated_data = update.model_dump(exclude_unset=True)
-            merged_data = {
-                **c.model_dump(),
-                **updated_data
-            }
-            updated_complaint = ComplaintResponse.model_validate(merged_data)
-            complaints[index] = updated_complaint
-            return updated_complaint
+    return to_complaint_response(complaint)
 
-    raise HTTPException(404, "Complaint not found")
+
+@app.post(
+    "/complaints",
+    response_model=ComplaintResponse,
+    status_code=201
+)
+def create_complaint(
+    data: ComplaintCreate,
+    db: DatabaseSession
+):
+    try:
+        with db.begin():
+            complaint = crud.create_complaint(
+                db, data
+            )
+
+            response = to_complaint_response(
+                complaint
+            )
+
+    except crud.DepartmentNotFound as e:
+        raise HTTPException(
+            status_code=422,
+            detail=str(e)
+        ) from e
+
+    return response
+
+
+@app.patch(
+    "/complaints/{complaint_id}",
+    response_model=ComplaintResponse
+)
+def update_complaint(
+    complaint_id: ComplaintID,
+    data: ComplaintUpdate,
+    db: DatabaseSession
+):
+    try:
+        with db.begin():
+            complaint = crud.update_complaint(
+                db, complaint_id, data
+            )
+
+            response = to_complaint_response(
+                complaint
+            )
+
+    except crud.ComplaintNotFound as e:
+        raise HTTPException(
+            status_code=404,
+            detail=str(e)
+        ) from e
+
+    return response
+
+
+@app.get(
+    "/complaints/{complaint_id}/audit-logs",
+    response_model=list[AuditLogResponse]
+)
+def get_audit_logs(
+    complaint_id: ComplaintID,
+    db: DatabaseSession
+):
+    complaint = crud.get_complaint(
+        db, complaint_id
+    )
+
+    if complaint is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Complaint not found"
+        )
+
+    logs = crud.get_audit_logs(
+        db, complaint_id
+    )
+
+    return [
+        AuditLogResponse.model_validate(log)
+        for log in logs
+    ]
+
+
+@app.exception_handler(IntegrityError)
+async def integrity_error_handler(
+    request: Request,
+    exc: IntegrityError
+):
+    return JSONResponse(
+        status_code=409,
+        content={
+            "detail": "Database constraint violation"
+        }
+    )
+
+
+@app.exception_handler(OperationalError)
+async def operational_error_handler(
+    request: Request,
+    exc: OperationalError
+):
+    return JSONResponse(
+        status_code=503,
+        content={
+            "detail": "Database temporarily unavailable"
+        }
+    )
+
+
+@app.exception_handler(SQLAlchemyError)
+async def database_error_handler(
+    request: Request,
+    exc: SQLAlchemyError
+):
+    return JSONResponse(
+        status_code=500,
+        content={
+            "detail": "An internal database error occurred"
+        }
+    )
