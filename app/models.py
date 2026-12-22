@@ -53,10 +53,7 @@ class Complaint(Base):
         nullable=False
     )
 
-    description: Mapped[str] = mapped_column(
-        Text,
-        nullable=False
-    )
+    description: Mapped[str] = mapped_column(Text)
 
     department_id: Mapped[int] = mapped_column(
         ForeignKey("departments.id"),
