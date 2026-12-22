@@ -16,12 +16,6 @@ class Citizen(BaseModel):
             raise ValidationError("Invalid phone number as per Indian format")
         return value
 
-class Department(str, Enum):
-    WATER = "Water Supply"
-    ELECTRICAL = "Electrical Services"
-    ROAD = "Road and Transport"
-    SANITATION = "Sanitation"
-
 class ComplaintStatus(str, Enum):
     PENDING = "Pending"
     ASSIGNED = "Assigned"
@@ -45,7 +39,7 @@ class ComplaintCreate(BaseModel):
 
     title: str = Field(min_length=5, max_length=100)
     description: str | None = Field(max_length=500, default=None)
-    department: Department
+    department: str = Field(min_length=1, max_length=100)
     location: Location
     urgency: int = Field(strict=True, default=3, ge=1, le=5)
 
@@ -66,3 +60,18 @@ class ComplaintUpdate(BaseModel):
         if value is None:
             raise ValidationError("Field cannot be null")
         return value
+
+class DepartmentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    sla_hours: int
+
+class AuditLogResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    action: str
+    actor: str
+    created_at: datetime
