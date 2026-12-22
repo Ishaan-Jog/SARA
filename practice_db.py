@@ -1,5 +1,5 @@
-from database import SessionLocal
-from models import Department, Complaint, AuditLog
+from app.database import SessionLocal
+from app.models import Department, Complaint, AuditLog
 from sqlalchemy import select
 
 def insert_():

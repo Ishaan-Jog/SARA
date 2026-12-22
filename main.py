@@ -6,9 +6,9 @@ from sqlalchemy.exc import (
     OperationalError,
     SQLAlchemyError
 )
-from database import DatabaseSession
-from services import ServiceError
-from routers import auth, catalog, complaints
+from app.database import DatabaseSession
+from app.services import ServiceError
+from app.routers import complaints, auth, catalog
 from dotenv import load_dotenv
 import os
 

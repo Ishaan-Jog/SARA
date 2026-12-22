@@ -1,7 +1,7 @@
 from datetime import datetime
 from sqlalchemy import select, and_, true, false
 from sqlalchemy.orm import Session, selectinload
-from models import (
+from app.models import (
     User, Department, Category,
     Complaint, AuditLog
 )

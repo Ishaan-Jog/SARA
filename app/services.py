@@ -1,10 +1,10 @@
 from datetime import datetime, timezone, timedelta
 from sqlalchemy.orm import Session
-import crud as crud
-from database import write_transaction
-from models import User, Complaint
-from mappers import to_complaint_response
-from schemas import (
+from app import crud
+from app.database import write_transaction
+from app.models import User, Complaint
+from app.mappers import to_complaint_response
+from app.schemas import (
     ComplaintCreate,
     ComplaintStatus,
     StatusUpdate,

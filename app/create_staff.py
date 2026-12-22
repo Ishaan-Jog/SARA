@@ -2,9 +2,9 @@ import argparse
 from getpass import getpass
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from database import SessionLocal
-from models import User, Department
-from schemas import RegisterRequest
+from app.database import SessionLocal
+from app.models import User, Department
+from app.schemas import RegisterRequest
 from security import hash_password
 
 parser = argparse.ArgumentParser()

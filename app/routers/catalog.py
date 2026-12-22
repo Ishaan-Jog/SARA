@@ -1,7 +1,7 @@
 from fastapi import APIRouter
-import crud
-from database import DatabaseSession
-from schemas import DepartmentResponse, CategoryResponse
+from app import crud
+from app.database import DatabaseSession
+from app.schemas import DepartmentResponse, CategoryResponse
 
 router = APIRouter(tags=["Catalog"])
 
