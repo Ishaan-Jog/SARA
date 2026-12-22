@@ -24,7 +24,7 @@ def get_department_by_name(db: Session, name: str):
 def get_complaints(
         db: Session,
         status: ComplaintStatus | None = None,
-        department: Department | None = None,
+        department: str | None = None,
         skip: int = 0,
         limit: int = 100
 ):

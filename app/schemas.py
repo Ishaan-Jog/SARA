@@ -38,7 +38,7 @@ class ComplaintCreate(BaseModel):
     )
 
     title: str = Field(min_length=5, max_length=100)
-    description: str | None = Field(max_length=500, default=None)
+    description: str = Field(max_length=500, default="")
     department: str = Field(min_length=1, max_length=100)
     location: Location
     urgency: int = Field(strict=True, default=3, ge=1, le=5)

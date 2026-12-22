@@ -105,7 +105,7 @@ def get_complaint(
     complaint_id: ComplaintID,
     db: DatabaseSession
 ):
-    complaint = crud.get_complaint(
+    complaint = crud.get_complaint_by_id(
         db, complaint_id
     )
 
