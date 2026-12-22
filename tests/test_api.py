@@ -4,9 +4,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from main import app
-from database import engine, get_db
-from models import User, Department, Complaint
-from security import hash_password
+from app.database import engine, get_db
+from app.models import User, Department, Complaint
+from app.security import hash_password
 
 TEST_PASSWORD = "testing-only-password-123"
 

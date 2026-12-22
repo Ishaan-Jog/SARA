@@ -1,5 +1,5 @@
-from models import Complaint
-from schemas import ComplaintResponse, Location
+from app.models import Complaint
+from app.schemas import ComplaintResponse, Location
 
 def to_complaint_response(complaint: Complaint) -> ComplaintResponse:
     return ComplaintResponse(

@@ -6,7 +6,7 @@ from sqlalchemy import (
     func, text
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from database import Base
+from app.database import Base
 
 class Department(Base):
     __tablename__ = "departments"

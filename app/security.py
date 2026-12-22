@@ -9,8 +9,8 @@ from fastapi.security import (
     HTTPBearer,
     HTTPAuthorizationCredentials
 )
-from database import DatabaseSession
-from models import User
+from app.database import DatabaseSession
+from app.models import User
 
 SECRET_KEY = os.environ["JWT_SECRET"]
 ALGORITHM = "HS256"

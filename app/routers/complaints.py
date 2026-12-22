@@ -1,9 +1,9 @@
 from typing import Annotated
 from fastapi import APIRouter, Query, Path
-import services
-from database import DatabaseSession
-from security import CurrentUser
-from schemas import (
+from app import services
+from app.database import DatabaseSession
+from app.security import CurrentUser
+from app.schemas import (
     ComplaintCreate,
     ComplaintResponse,
     ComplaintStatus,
