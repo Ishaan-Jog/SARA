@@ -29,7 +29,7 @@ def test_complaint_summary():
         instructions=COMPLAINT_SUMMARY_PROMPT,
         input="पिंपरीमध्ये पाण्याची पाइपलाइन फुटली आहे.",
         reasoning={"effort": "none"},
-        max_output_tokens=500,
+        max_output_tokens=200,
         store=False
     )
 

@@ -8,7 +8,7 @@ from sqlalchemy.exc import (
 )
 from app.database import DatabaseSession
 from app.services import ServiceError
-from app.routers import complaints, auth, catalog
+from app.routers import complaints, auth, catalog, intake
 from dotenv import load_dotenv
 import os
 
@@ -24,6 +24,7 @@ app = FastAPI(
 app.include_router(auth.router)
 app.include_router(catalog.router)
 app.include_router(complaints.router)
+app.include_router(intake.router)
 
 
 @app.get("/")
