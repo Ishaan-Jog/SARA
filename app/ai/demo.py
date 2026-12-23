@@ -1,33 +1,96 @@
 import os
-from dotenv import load_dotenv
-from app.ai.llm import create_client, summarize_complaint, LLMError
+from app.ai.llm import create_client, LLMError
+from app.ai.extraction import extract_complaint
+from app.ai.intake import build_preview
+
 
 def main():
-    load_dotenv()
-    model = os.getenv("OPENAI_MODEL", "gpt-6-luna")
-
     try:
         with create_client() as client:
-            print("MiniSARA Complaint Assistant")
-            print("-"*40)
+            model = os.getenv(
+                "OPENAI_MODEL",
+                "gpt-6-luna"
+            )
+
+            print("MiniSARA Intelligent Complaint Intake")
+            print("-" * 40)
 
             while True:
-                complaint = input("Enter your complaint (or exit): ").strip()
-                if complaint.lower() == "exit":
+
+                text = input(
+                    "\nEnter a fictional complaint (or exit): "
+                ).strip()
+
+                if text.lower() == "exit":
                     break
-                if not complaint:
-                    print("Please provide a complaint.")
-                    continue
-                print("Thinking...", end='')
 
                 try:
-                    summary = summarize_complaint(complaint, client, model)
-                    print("\b"*11)
-                    print("\nAI Summary:\n", summary)
-                except LLMError as e:
-                    print("AI error:", e)
-    except LLMError as e:
-        print("Configuration error:", e)
+                    draft = extract_complaint(
+                        text=text,
+                        client=client,
+                        model=model
+                    )
+
+                    preview = build_preview(draft)
+
+                    print("\nExtracted complaint:")
+                    print(
+                        preview.draft.model_dump_json(
+                            indent=4
+                        )
+                    )
+
+                    if preview.missing_fields:
+                        print("\nMissing information:")
+
+                        for field in preview.missing_fields:
+                            print("-", field)
+
+                    if preview.validation_errors:
+
+                        print("\nValidation errors:")
+
+                        for error in preview.validation_errors:
+                            print("-", error)
+
+                    if (
+                        preview.ready_for_confirmation
+                        and preview.payload is not None
+                    ):
+
+                        answer = input(
+                            "\nConfirm this complaint? (y/n): "
+                        )
+
+                        if answer.strip().lower() == "y":
+
+                            print("\nConfirmed payload:")
+
+                            print(
+                                preview.payload.model_dump_json(
+                                    indent=4
+                                )
+                            )
+
+                            print(
+                                "Submit this payload to POST /complaints."
+                            )
+
+                        else:
+                            print("Confirmation cancelled.")
+
+                    else:
+                        print(
+                            "\nComplete or correct the complaint "
+                            "before registration."
+                        )
+
+                except (LLMError, ValueError) as exc:
+                    print("Error:", exc)
+
+    except LLMError as exc:
+        print("Configuration error:", exc)
+
 
 if __name__ == "__main__":
     main()

@@ -27,7 +27,7 @@ def summarize_complaint(
 ):
     complaint = complaint.strip()
     if not complaint:
-        raise LLMError("No complaint provided")
+        raise ValueError("No complaint provided")
 
     try:
         response = client.responses.create(
