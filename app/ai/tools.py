@@ -22,6 +22,9 @@ class ListComplaintsArguments(ToolArguments):
         description="Maximum number of complaints to retrieve"
     )
 
+class DepartmentInfoArguments(ToolArguments):
+    department_name: str
+
 class EmptyArguments(ToolArguments):
     pass
 
@@ -67,6 +70,11 @@ TOOL_DEFINITIONS = [
             "departments and configured SLA durations in hours."
         ),
         arguments=EmptyArguments
-    )
+    ),
 
+    create_tool_definition(
+        name = "get_department_info",
+        description = "Retrieve information about a specific department, such as department name and its corresponding categories.",
+        arguments = DepartmentInfoArguments
+    )
 ]
