@@ -6,7 +6,7 @@ from app.models import Complaint, Department, Category, User
 from app.ai.tools import (
     ComplaintStatusArguments,
     ListComplaintsArguments,
-    EmptyArguments
+    EmptyArguments, DepartmentInfoArguments
 )
 
 class ReadOnlyTools:
@@ -146,6 +146,41 @@ class ReadOnlyTools:
         }
 
 
+    def get_department_info(self, department_name: str) -> dict:
+        statement = (
+            select(
+                Department.name.label("department"),
+                Category.code.label("category_code"),
+                Category.name.label("category_name")
+            )
+            .select_from(Department)
+            .join(
+                Category,
+                Department.id == Category.department_id
+            )
+            .where(
+                Department.name == department_name
+            )
+        )
+
+        rows = (
+            self.db.execute(statement)
+            .mappings()
+            .all()
+        )
+
+        return {
+            "ok": True,
+            "department": {
+                "name": rows[0]["department"],
+                "categories": list({
+                    row["category_code"]
+                    for row in rows
+                })
+            }
+        }
+
+
 def execute_tool(
     name: str,
     arguments: str,
@@ -187,6 +222,10 @@ def execute_tool(
             )
 
             return executor.list_categories()
+
+        elif name == "get_department_info":
+            args = DepartmentInfoArguments.model_validate_json(arguments)
+            return executor.get_department_info(department_name=args.department_name)
 
         else:
             return {
