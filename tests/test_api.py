@@ -3,6 +3,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
+
+from app.ai.tool_executor import ReadOnlyTools
 from main import app
 from app.database import engine, get_db
 from app.models import User, Department, Complaint
@@ -367,3 +369,177 @@ def test_sla_escalation(test_env):
 
     assert second.status_code == 200
     assert second.json()["escalated_count"] == 0
+
+def test_tool_complaint_ownership(test_env):
+
+    client, connection = test_env
+
+    owner_headers = register_citizen(
+        client,
+        "tool_owner"
+    )
+
+    register_citizen(
+        client,
+        "tool_other"
+    )
+
+    complaint = submit_complaint(
+        client,
+        owner_headers
+    )
+
+    complaint_id = complaint["id"]
+
+
+    with Session(
+        bind=connection,
+        join_transaction_mode="create_savepoint"
+    ) as db:
+
+        owner = db.scalar(
+            select(User).where(
+                User.username == "tool_owner"
+            )
+        )
+
+        other = db.scalar(
+            select(User).where(
+                User.username == "tool_other"
+            )
+        )
+
+        assert owner is not None
+        assert other is not None
+
+        owner_tools = ReadOnlyTools(
+            db=db,
+            user=owner
+        )
+
+        other_tools = ReadOnlyTools(
+            db=db,
+            user=other
+        )
+
+
+        allowed_result = (
+            owner_tools.get_complaint_status(
+                complaint_id
+            )
+        )
+
+        assert allowed_result["ok"] is True
+
+        assert (
+            allowed_result["complaint"]["complaint_id"]
+            == complaint_id
+        )
+
+        assert (
+            allowed_result["complaint"]["status"]
+            == "Assigned"
+        )
+
+
+        denied_result = (
+            other_tools.get_complaint_status(
+                complaint_id
+            )
+        )
+
+        assert denied_result == {
+            "ok": False,
+            "error": "Complaint not found or unavailable."
+        }
+
+
+        other_list = (
+            other_tools.list_my_complaints(limit=10)
+        )
+
+        assert other_list["complaints"] == []
+
+
+        owner_list = (
+            owner_tools.list_my_complaints(limit=10)
+        )
+
+        assert len(owner_list["complaints"]) == 1
+
+        assert (
+            owner_list["complaints"][0]["complaint_id"]
+            == complaint_id
+        )
+
+def test_tool_category_catalogue(test_env):
+
+    client, connection = test_env
+
+    register_citizen(
+        client,
+        "catalogue_citizen"
+    )
+
+    with Session(
+        bind=connection,
+        join_transaction_mode="create_savepoint"
+    ) as db:
+
+        user = db.scalar(
+            select(User).where(
+                User.username == "catalogue_citizen"
+            )
+        )
+
+        assert user is not None
+
+        executor = ReadOnlyTools(
+            db=db,
+            user=user
+        )
+
+        result = executor.list_categories()
+
+        assert result["ok"] is True
+
+        categories = {
+            category["code"]: category
+            for category in result["categories"]
+        }
+
+        assert "water_leakage" in categories
+
+        assert (
+            categories["water_leakage"]["department"]
+            == "Water Supply"
+        )
+
+        assert (
+            categories["water_leakage"]["sla_hours"]
+            == 48
+        )
+
+def test_tool_officer_access_denied(test_env):
+
+    _, connection = test_env
+
+    with Session(
+        bind=connection,
+        join_transaction_mode="create_savepoint"
+    ) as db:
+
+        officer = db.scalar(
+            select(User).where(
+                User.username == "test_water"
+            )
+        )
+
+        assert officer is not None
+
+        with pytest.raises(PermissionError):
+
+            ReadOnlyTools(
+                db=db,
+                user=officer
+            )
