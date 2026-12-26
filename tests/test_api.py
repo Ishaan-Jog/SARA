@@ -1,13 +1,17 @@
 from datetime import datetime, timezone, timedelta
+
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, select, func
 from sqlalchemy.orm import Session
 
 from app.ai.tool_executor import ReadOnlyTools
+from app.ai.vector_store import EMBEDDING_DIMENSIONS, prepare_complaint_text, upsert_embedding, calculate_source_hash, \
+    search_my_complaints
 from main import app
 from app.database import engine, get_db
-from app.models import User, Department, Complaint
+from app.models import User, Department, Complaint, ComplaintEmbedding
 from app.security import hash_password
 
 TEST_PASSWORD = "testing-only-password-123"
@@ -543,3 +547,271 @@ def test_tool_officer_access_denied(test_env):
                 db=db,
                 user=officer
             )
+
+def test_embedding_storage(test_env):
+
+    client, connection = test_env
+
+    headers = register_citizen(
+        client,
+        "test_vector_citizen"
+    )
+
+    complaint = submit_complaint(
+        client,
+        headers
+    )
+
+    complaint_id = complaint["id"]
+
+    vector = np.zeros(
+        EMBEDDING_DIMENSIONS,
+        dtype=np.float32
+    )
+
+    vector[0] = 1.0
+
+    with Session(
+        bind=connection,
+        join_transaction_mode="create_savepoint"
+    ) as db:
+
+        record = db.get(
+            Complaint,
+            complaint_id
+        )
+
+        source_text = prepare_complaint_text(
+            record.title,
+            record.description
+        )
+
+        upsert_embedding(
+            db=db,
+            complaint_id=complaint_id,
+            embedding=vector,
+            source_text=source_text
+        )
+
+        db.commit()
+
+        stored = db.get(
+            ComplaintEmbedding,
+            complaint_id
+        )
+
+        assert stored is not None
+
+        assert stored.embedding_model == (
+            "text-embedding-3-small"
+        )
+
+        assert stored.source_hash == (
+            calculate_source_hash(source_text)
+        )
+
+        np.testing.assert_allclose(
+            stored.embedding,
+            vector
+        )
+
+def test_embedding_upsert(test_env):
+
+    client, connection = test_env
+
+    headers = register_citizen(
+        client,
+        "test_upsert_citizen"
+    )
+
+    complaint = submit_complaint(
+        client,
+        headers
+    )
+
+    complaint_id = complaint["id"]
+
+    first_vector = np.zeros(
+        EMBEDDING_DIMENSIONS
+    )
+
+    second_vector = np.zeros(
+        EMBEDDING_DIMENSIONS
+    )
+
+    first_vector[0] = 1.0
+    second_vector[1] = 1.0
+
+    with Session(
+        bind=connection,
+        join_transaction_mode="create_savepoint"
+    ) as db:
+
+        record = db.get(
+            Complaint,
+            complaint_id
+        )
+
+        source_text = prepare_complaint_text(
+            record.title,
+            record.description
+        )
+
+        upsert_embedding(
+            db,
+            complaint_id,
+            first_vector,
+            source_text
+        )
+
+        upsert_embedding(
+            db,
+            complaint_id,
+            second_vector,
+            source_text
+        )
+
+        db.commit()
+
+        count = db.scalar(
+            select(func.count())
+            .select_from(ComplaintEmbedding)
+            .where(
+                ComplaintEmbedding.complaint_id
+                == complaint_id
+            )
+        )
+
+        assert count == 1
+
+        stored = db.get(
+            ComplaintEmbedding,
+            complaint_id
+        )
+
+        np.testing.assert_allclose(
+            stored.embedding,
+            second_vector
+        )
+
+def test_semantic_search(test_env):
+
+    client, connection = test_env
+
+    owner_headers = register_citizen(
+        client,
+        "test_search_owner"
+    )
+
+    other_headers = register_citizen(
+        client,
+        "test_search_other"
+    )
+
+    complaint1 = submit_complaint(
+        client,
+        owner_headers
+    )
+
+    complaint2 = submit_complaint(
+        client,
+        owner_headers
+    )
+
+    private_complaint = submit_complaint(
+        client,
+        other_headers
+    )
+
+    vector1 = np.zeros(
+        EMBEDDING_DIMENSIONS
+    )
+
+    vector2 = np.zeros(
+        EMBEDDING_DIMENSIONS
+    )
+
+    private_vector = np.zeros(
+        EMBEDDING_DIMENSIONS
+    )
+
+    vector1[:2] = [0.9, 0.1]
+
+    vector2[1] = 1.0
+
+    private_vector[0] = 1.0
+
+    query_vector = np.zeros(
+        EMBEDDING_DIMENSIONS
+    )
+
+    query_vector[0] = 1.0
+
+    with Session(
+        bind=connection,
+        join_transaction_mode="create_savepoint"
+    ) as db:
+
+        records = [
+            (complaint1["id"], vector1),
+            (complaint2["id"], vector2),
+            (
+                private_complaint["id"],
+                private_vector
+            )
+        ]
+
+        for complaint_id, vector in records:
+
+            record = db.get(
+                Complaint,
+                complaint_id
+            )
+
+            source_text = prepare_complaint_text(
+                record.title,
+                record.description
+            )
+
+            upsert_embedding(
+                db,
+                complaint_id,
+                vector,
+                source_text
+            )
+
+        db.commit()
+
+        owner = db.get(
+            Complaint,
+            complaint1["id"]
+        )
+
+        results = search_my_complaints(
+            db=db,
+            citizen_id=owner.citizen_id,
+            query_embedding=query_vector,
+            top_k=5,
+            min_similarity=0.8
+        )
+
+        assert len(results) == 1
+
+        assert (
+            results[0].complaint_id
+            == complaint1["id"]
+        )
+
+        assert results[0].similarity == (
+            pytest.approx(0.9938837, abs=1e-5)
+        )
+
+        returned_ids = [
+            result.complaint_id
+            for result in results
+        ]
+
+        assert (
+            private_complaint["id"]
+            not in returned_ids
+        )

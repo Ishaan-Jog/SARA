@@ -1,9 +1,11 @@
 from __future__ import annotations
 from datetime import datetime
+
+from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import (
     Integer, String, Text, DateTime,
     Boolean, ForeignKey, Identity,
-    func, text
+    func, text, CheckConstraint, CHAR
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
@@ -162,4 +164,50 @@ class AuditLog(Base):
 
     complaint: Mapped[Complaint] = relationship(
         back_populates="audit_logs"
+    )
+
+
+class ComplaintEmbedding(Base):
+    __tablename__ = "complaint_embeddings"
+
+    __table_args__ = (
+        CheckConstraint(
+            "embedding_model = 'text-embedding-3-small'",
+            name="ck_embedding_model"
+        ),
+        CheckConstraint(
+            "vector_norm(embedding) > 0",
+            name="ck_embedding_nonzero"
+        ),
+    )
+
+    complaint_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey(
+            "complaints.id",
+            ondelete="CASCADE",
+            name="fk_embedding_complaint"
+        ),
+        primary_key=True
+    )
+
+    embedding: Mapped[list[float]] = mapped_column(
+        VECTOR(1536),
+        nullable=False
+    )
+
+    embedding_model: Mapped[str] = mapped_column(
+        Text,
+        nullable=False
+    )
+
+    source_hash: Mapped[str] = mapped_column(
+        CHAR(64),
+        nullable=False
+    )
+
+    indexed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False
     )
