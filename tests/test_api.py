@@ -1,18 +1,31 @@
 from datetime import datetime, timezone, timedelta
+from pathlib import Path
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select, func
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.ai.case_retriever import (
+    get_category_policy,
+    retrieve_cases
+)
+from app.ai.history_index import (
+    store_case_embedding
+)
+from app.ai.history_ingest import (
+    load_dataset,
+    insert_snapshot
+)
 from app.ai.tool_executor import ReadOnlyTools
 from app.ai.vector_store import EMBEDDING_DIMENSIONS, prepare_complaint_text, upsert_embedding, calculate_source_hash, \
     search_my_complaints
-from main import app
 from app.database import engine, get_db
 from app.models import User, Department, Complaint, ComplaintEmbedding
 from app.security import hash_password
+from main import app
 
 TEST_PASSWORD = "testing-only-password-123"
 
@@ -815,3 +828,148 @@ def test_semantic_search(test_env):
             private_complaint["id"]
             not in returned_ids
         )
+
+def test_historical_case_retrieval(test_env):
+
+    _, connection = test_env
+
+    dataset = load_dataset(
+        Path("data")
+    )
+
+    with Session(
+        bind=connection,
+        join_transaction_mode="create_savepoint"
+    ) as db:
+
+        insert_snapshot(
+            db,
+            dataset
+        )
+
+        eligible_count = db.scalar(
+            text(
+                """
+                SELECT COUNT(*)
+                FROM demo_rag_eligible
+                """
+            )
+        )
+
+        assert eligible_count == 342
+
+        # Controlled vectors for deterministic tests.
+
+        query = np.zeros(
+            1536,
+            dtype=np.float32
+        )
+
+        query[0] = 1.0
+
+        related_vector = np.zeros(
+            1536,
+            dtype=np.float32
+        )
+
+        related_vector[:2] = [
+            0.9,
+            0.1
+        ]
+
+        distant_vector = np.zeros(
+            1536,
+            dtype=np.float32
+        )
+
+        distant_vector[1] = 1.0
+
+        # Eligible pipeline leakage case.
+
+        store_case_embedding(
+            db,
+            "GRV-00145",
+            related_vector
+        )
+
+        # Another eligible pipeline leakage case,
+        # with intentionally low similarity.
+
+        store_case_embedding(
+            db,
+            "GRV-00170",
+            distant_vector
+        )
+
+        # AI-closed pipeline leakage case.
+        # The view must exclude it.
+
+        store_case_embedding(
+            db,
+            "GRV-00023",
+            query
+        )
+
+        # Unresolved pipeline leakage case.
+
+        store_case_embedding(
+            db,
+            "GRV-00020",
+            query
+        )
+
+        # Different water supply category.
+
+        store_case_embedding(
+            db,
+            "GRV-00016",
+            query
+        )
+
+        # Sensitive historical grievance.
+
+        store_case_embedding(
+            db,
+            "GRV-00003",
+            query
+        )
+
+        db.commit()
+
+        results = retrieve_cases(
+            db=db,
+            query_embedding=query,
+            category_id="C003",
+            top_k=5,
+            min_similarity=0.8
+        )
+
+        assert len(results) == 1
+
+        assert results[0].grievance_id == (
+            "GRV-00145"
+        )
+
+        assert results[0].similarity == (
+            pytest.approx(
+                0.9938837,
+                abs=1e-5
+            )
+        )
+
+        sensitive_policy = get_category_policy(
+            db,
+            "C018"
+        )
+
+        assert sensitive_policy.sensitive
+
+        assert sensitive_policy.identity_hiding
+
+        restricted_results = retrieve_cases(
+            db=db,
+            query_embedding=query,
+            category_id="C018"
+        )
+
+        assert restricted_results == []
