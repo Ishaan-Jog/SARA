@@ -8,7 +8,7 @@ from sqlalchemy.exc import (
 )
 from app.database import DatabaseSession
 from app.services import ServiceError
-from app.routers import complaints, auth, catalog, intake, assistant
+from app.routers import complaints, auth, catalog, intake, assistant, duplicates
 from dotenv import load_dotenv
 import os
 
@@ -26,6 +26,7 @@ app.include_router(catalog.router)
 app.include_router(complaints.router)
 app.include_router(intake.router)
 app.include_router(assistant.router)
+app.include_router(duplicates.router)
 
 
 @app.get("/")
