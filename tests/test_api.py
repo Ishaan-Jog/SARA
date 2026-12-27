@@ -1,4 +1,4 @@
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
@@ -20,32 +20,16 @@ from app.ai.history_ingest import (
     insert_snapshot
 )
 from app.ai.tool_executor import ReadOnlyTools
-from app.ai.vector_store import EMBEDDING_DIMENSIONS, prepare_complaint_text, upsert_embedding, calculate_source_hash, \
+from app.ai.vector_store import EMBEDDING_DIMENSIONS, calculate_source_hash, \
     search_my_complaints
-from app.database import engine, get_db
-from app.models import User, Department, Complaint, ComplaintEmbedding
-from app.security import hash_password
-from main import app
-
-from datetime import datetime, timedelta, timezone
-
-from pathlib import Path
-
-import numpy as np
-
-from sqlalchemy import text
-
-from sqlalchemy.orm import Session
-
-from app.ai.history_ingest import (
-    load_dataset,
-    insert_snapshot
-)
-
 from app.ai.vector_store import (
     prepare_complaint_text,
     upsert_embedding
 )
+from app.database import engine, get_db
+from app.models import User, Department, Complaint, ComplaintEmbedding
+from app.security import hash_password
+from main import app
 
 TEST_PASSWORD = "testing-only-password-123"
 
