@@ -27,6 +27,26 @@ from app.models import User, Department, Complaint, ComplaintEmbedding
 from app.security import hash_password
 from main import app
 
+from datetime import datetime, timedelta, timezone
+
+from pathlib import Path
+
+import numpy as np
+
+from sqlalchemy import text
+
+from sqlalchemy.orm import Session
+
+from app.ai.history_ingest import (
+    load_dataset,
+    insert_snapshot
+)
+
+from app.ai.vector_store import (
+    prepare_complaint_text,
+    upsert_embedding
+)
+
 TEST_PASSWORD = "testing-only-password-123"
 
 
@@ -973,3 +993,448 @@ def test_historical_case_retrieval(test_env):
         )
 
         assert restricted_results == []
+
+
+def test_duplicate_incident_lifecycle(test_env):
+
+    client, connection = test_env
+
+    citizen1 = register_citizen(
+        client,
+        "duplicate_citizen_one"
+    )
+
+    citizen2 = register_citizen(
+        client,
+        "duplicate_citizen_two"
+    )
+
+    admin = login(
+        client,
+        "test_admin"
+    )
+
+    root = submit_complaint(
+        client,
+        citizen1
+    )
+
+    alternative = submit_complaint(
+        client,
+        citizen1
+    )
+
+    wrong_location = submit_complaint(
+        client,
+        citizen1
+    )
+
+    old_complaint = submit_complaint(
+        client,
+        citizen1
+    )
+
+    weak_match = submit_complaint(
+        client,
+        citizen1
+    )
+
+    incoming = submit_complaint(
+        client,
+        citizen2
+    )
+
+    root_id = root["id"]
+
+    alternate_id = alternative["id"]
+
+    wrong_location_id = wrong_location["id"]
+
+    old_id = old_complaint["id"]
+
+    weak_id = weak_match["id"]
+
+    incoming_id = incoming["id"]
+
+    now = datetime.now(timezone.utc)
+
+    strong_vector = np.zeros(
+        1536,
+        dtype=np.float32
+    )
+
+    strong_vector[0] = 1.0
+
+    weak_vector = np.zeros(
+        1536,
+        dtype=np.float32
+    )
+
+    weak_vector[1] = 1.0
+
+    dataset = load_dataset(
+        Path("data")
+    )
+
+    with Session(
+        bind=connection,
+        join_transaction_mode="create_savepoint"
+    ) as db:
+
+        insert_snapshot(
+            db,
+            dataset
+        )
+
+        cases = [
+            (
+                root_id,
+                18,
+                "Pimpri",
+                strong_vector
+            ),
+
+            (
+                alternate_id,
+                10,
+                "Pimpri",
+                strong_vector
+            ),
+
+            (
+                wrong_location_id,
+                5,
+                "Different locality",
+                strong_vector
+            ),
+
+            (
+                old_id,
+                100,
+                "Pimpri",
+                strong_vector
+            ),
+
+            (
+                weak_id,
+                2,
+                "Pimpri",
+                weak_vector
+            ),
+
+            (
+                incoming_id,
+                0,
+                "Pimpri",
+                strong_vector
+            )
+        ]
+
+        for complaint_id, age, locality, vector in cases:
+
+            db.execute(
+                text(
+                    """
+                    UPDATE complaints
+
+                    SET
+
+                        created_at = :created_at,
+
+                        locality = :locality,
+
+                        taluka = 'Haveli'
+
+                    WHERE id = :complaint_id
+                    """
+                ),
+                {
+                    "created_at": (
+                        now - timedelta(hours=age)
+                    ),
+
+                    "locality": locality,
+
+                    "complaint_id": complaint_id
+                }
+            )
+
+            record = db.execute(
+                text(
+                    """
+                    SELECT
+                        title,
+                        description
+
+                    FROM complaints
+
+                    WHERE id = :complaint_id
+                    """
+                ),
+                {
+                    "complaint_id": complaint_id
+                }
+            ).mappings().one()
+
+            source_text = prepare_complaint_text(
+                record["title"],
+                record["description"]
+            )
+
+            upsert_embedding(
+                db=db,
+
+                complaint_id=complaint_id,
+
+                embedding=vector,
+
+                source_text=source_text
+            )
+
+        db.commit()
+
+    path = (
+        f"/duplicates/{incoming_id}/propose"
+    )
+
+    # 1. Citizen cannot generate proposals.
+
+    forbidden = client.post(
+        path,
+        headers=citizen2
+    )
+
+    assert forbidden.status_code == 403
+
+    # 2. Admin can generate proposals.
+
+    response = client.post(
+        path,
+        headers=admin
+    )
+
+    assert response.status_code == 200
+
+    proposals = response.json()
+
+    by_anchor = {
+        p["anchor_id"]: p
+        for p in proposals
+    }
+
+    assert set(by_anchor) == {
+        root_id,
+        alternate_id
+    }
+
+    assert wrong_location_id not in by_anchor
+
+    assert old_id not in by_anchor
+
+    assert weak_id not in by_anchor
+
+    # 3. Repeated detection is idempotent.
+
+    repeated = client.post(
+        path,
+        headers=admin
+    )
+
+    assert repeated.status_code == 200
+
+    assert {
+        p["id"]
+        for p in repeated.json()
+    } == {
+        p["id"]
+        for p in proposals
+    }
+
+    # 4. Reject one proposed match.
+
+    rejected_id = by_anchor[
+        alternate_id
+    ]["id"]
+
+    rejected = client.post(
+        f"/duplicates/proposals/"
+        f"{rejected_id}/decision",
+
+        headers=admin,
+
+        json={
+            "decision": "reject",
+
+            "note": (
+                "These reports describe "
+                "different physical incidents."
+            )
+        }
+    )
+
+    assert rejected.status_code == 200
+
+    assert rejected.json()["status"] == (
+        "rejected"
+    )
+
+    assert rejected.json()["incident_id"] is None
+
+    # 5. Rejected proposal is not regenerated.
+
+    repeated = client.post(
+        path,
+        headers=admin
+    )
+
+    assert repeated.status_code == 200
+
+    assert {
+        p["anchor_id"]
+        for p in repeated.json()
+    } == {
+        root_id
+    }
+
+    approved_id = by_anchor[
+        root_id
+    ]["id"]
+
+    decision_path = (
+        f"/duplicates/proposals/"
+        f"{approved_id}/decision"
+    )
+
+    approval_data = {
+        "decision": "approve",
+
+        "note": (
+            "Both reports refer to the same "
+            "simulated pipeline incident."
+        )
+    }
+
+    # 6. Citizen cannot approve a proposal.
+
+    forbidden = client.post(
+        decision_path,
+
+        headers=citizen2,
+
+        json=approval_data
+    )
+
+    assert forbidden.status_code == 403
+
+    # 7. Admin approves the proposal.
+
+    approved = client.post(
+        decision_path,
+
+        headers=admin,
+
+        json=approval_data
+    )
+
+    assert approved.status_code == 200
+
+    result = approved.json()
+
+    assert result["status"] == "approved"
+
+    incident_id = result["incident_id"]
+
+    assert incident_id is not None
+
+    # 8. Inspect incident membership.
+
+    incident_response = client.get(
+        f"/duplicates/incidents/{incident_id}",
+
+        headers=admin
+    )
+
+    assert incident_response.status_code == 200
+
+    incident = incident_response.json()
+
+    assert incident["root_complaint_id"] == (
+        root_id
+    )
+
+    member_ids = {
+        member["complaint_id"]
+
+        for member in incident["members"]
+    }
+
+    assert member_ids == {
+        root_id,
+        incoming_id
+    }
+
+    # 9. Repeated approval must fail.
+
+    second_approval = client.post(
+        decision_path,
+
+        headers=admin,
+
+        json=approval_data
+    )
+
+    assert second_approval.status_code == 409
+
+    # 10. Grouped complaint cannot be
+    # proposed into another incident.
+
+    grouped_again = client.post(
+        path,
+        headers=admin
+    )
+
+    assert grouped_again.status_code == 409
+
+    # 11. Citizen ownership is preserved.
+
+    own_complaint = client.get(
+        f"/complaints/{incoming_id}",
+
+        headers=citizen2
+    )
+
+    assert own_complaint.status_code == 200
+
+    assert own_complaint.json()["status"] == (
+        incoming["status"]
+    )
+
+    other_complaint = client.get(
+        f"/complaints/{root_id}",
+
+        headers=citizen2
+    )
+
+    assert other_complaint.status_code == 404
+
+    root_response = client.get(
+        f"/complaints/{root_id}",
+
+        headers=citizen1
+    )
+
+    assert root_response.status_code == 200
+
+    assert root_response.json()["status"] == (
+        root["status"]
+    )
+
+    # 12. Citizen cannot access incident details.
+
+    private_incident = client.get(
+        f"/duplicates/incidents/{incident_id}",
+
+        headers=citizen2
+    )
+
+    assert private_incident.status_code == 403
