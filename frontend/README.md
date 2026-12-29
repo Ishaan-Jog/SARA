@@ -1,0 +1,62 @@
+# SARA frontend
+
+React 19 + TypeScript + Vite + Tailwind CSS 4, with React Router, Lucide icons and Recharts (staff charts only). The spec is [FRONTEND_BRIEF.md](../FRONTEND_BRIEF.md). The FastAPI backend is the source of truth: this app calls only its real endpoints and enforces nothing on its own.
+
+## Run it
+
+The API must be running first (`docker compose --env-file .env.docker up -d --wait` from the repo root).
+
+**With Node 20 or newer installed:**
+
+~~~powershell
+cd frontend
+npm install
+npm run dev
+~~~
+
+**Without Node, using Docker:**
+
+~~~powershell
+docker compose --env-file .env.docker --profile web up -d web
+~~~
+
+Open http://localhost:5173. The API accepts browser calls from this address by default (`FRONTEND_ORIGINS` on the backend). To point at another API, copy `.env.example` to `.env` and set `VITE_API_URL`. Never put secrets in `VITE_*` variables: they ship to the browser.
+
+`npm run build` typechecks and writes a static site to `dist/`.
+
+## Accounts
+
+- **Citizen:** create one on the Sign in page.
+- **Officer or admin:** `docker compose --env-file .env.docker exec api python -m app.create_staff NAME admin` (or `officer --department "Water Supply"`). Staff accounts cannot be registered from the browser.
+
+Citizens land on Report a problem; staff land on the officer workspace at `/staff`. Officers see their department's grievances and the review queue. Admins also see SLA intelligence, duplicate incidents, agent runs, notifications and security events.
+
+## What talks to what
+
+| Screen | API |
+|---|---|
+| Sign in / create account | `POST /auth/login`, `POST /auth/register`, `GET /auth/me` |
+| Report a problem (chat) | `POST /intake/extract` per message, `POST /intake/transcribe` for voice, `POST /intake/confirm` on Confirm and submit, `GET /categories`, `GET /departments` |
+| My complaints, detail | `GET /complaints`, `GET /complaints/{id}`, `POST /complaints/{id}/confirm-resolution`, `POST /complaints/{id}/reopen` |
+| Overview, Grievances | `GET /complaints` (paged), `GET /review-queue`, `GET /sla/alerts`, `GET /agent-runs` |
+| Case analysis | `GET /complaints/{id}`, `GET /complaints/{id}/analysis`, `GET /complaints/{id}/audit-logs`, `PATCH /complaints/{id}/status` |
+| Human review | `GET /review-queue?queue=HUMAN_REVIEW\|RESTRICTED_REVIEW` (403 shows the clearance message) |
+| SLA intelligence | `GET /sla/risks`, `GET /sla/alerts`, `POST /sla/scan`, `POST /complaints/escalate-overdue` |
+| Duplicate incidents | `GET /duplicates/proposals`, `POST /duplicates/{id}/propose`, `POST /duplicates/proposals/{id}/decision`, `GET /duplicates/incidents/{id}` |
+| Agent runs | `GET /agent-runs`, `POST /agent-runs/process`; Langfuse links come from `result.trace.url` |
+| Notifications & actions | `GET /outbox/notifications`, `GET /outbox/webhooks` |
+| Security events | `GET /security/events` |
+
+## How the chat works
+
+Each citizen message is sent, together with the earlier ones, to `/intake/extract`. The "What SARA understood" panel shows the draft the API returns. SARA then asks only for what is still missing: category and urgency as buttons, place, taluka and PIN code as typed answers. Those answers are used exactly as typed, and the PIN code can be skipped. Nothing is submitted until the citizen presses **Confirm and submit**, which calls `/intake/confirm` with the preview's `report_id`. Voice recordings are turned into text by the API and placed in the input box for the citizen to check; they are never sent on their own.
+
+Without an OpenAI key the API still returns a conservative offline draft, so the whole flow works; the citizen fills more fields by hand.
+
+## Languages
+
+Interface text is in English, हिंदी and मराठी (`src/lib/i18n.tsx`), chosen from the header and remembered in the browser. The staff workspace is in English. Mukta is bundled for Latin and Devanagari, so no font is loaded from the internet.
+
+## Accessibility
+
+Mobile-first down to 360 px, keyboard focus visible (saffron ring), skip links, labelled controls and live regions in the chat, reduced-motion respected, and text colours that pass 4.5:1 on white.
