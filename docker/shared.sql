@@ -8,4 +8,5 @@ CREATE ROLE sara_developer NOLOGIN;
 GRANT USAGE ON SCHEMA public TO sara_developer;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO sara_developer;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_developer;
+\ir security.sql
 COMMIT;

@@ -1,4 +1,9 @@
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Depends
+from fastapi.exceptions import RequestValidationError
+from fastapi.concurrency import run_in_threadpool
+from fastapi.middleware.cors import CORSMiddleware
+from app.ai.guard import event
+from app.routers.security import router as security_router
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import (
@@ -15,12 +20,36 @@ import os
 load_dotenv()
 VERSION = os.environ["VERSION"]
 
+def audit_context(request: Request, db: DatabaseSession):
+    request.state.audit_db = db
+
+
 app = FastAPI(
+    dependencies=[Depends(audit_context)],
     title="SARA",
     description="Role-based Grievance Management API",
     version=VERSION
 )
 
+# Browsers may call the API only from these origins (the frontend dev servers).
+# Auth uses a bearer token, not cookies, so credentials stay off.
+FRONTEND_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "FRONTEND_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173"
+    ).split(",")
+    if origin.strip() and origin.strip() != "*"
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=FRONTEND_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH"],
+    allow_headers=["Authorization", "Content-Type"]
+)
+
+app.include_router(security_router)
 app.include_router(auth.router)
 app.include_router(catalog.router)
 app.include_router(complaints.router)
@@ -97,3 +126,20 @@ async def database_error_handler(
             "detail": "Internal database error"
         }
     )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    # Default validation errors can echo passwords, injected keys and entire bodies.
+    db = getattr(request.state, "audit_db", None)
+    if db is not None and request.method in {"POST", "PATCH", "PUT"}:
+        await run_in_threadpool(event, db, "INVALID_REQUEST", actor=getattr(request.state, "actor", None))
+    return JSONResponse(status_code=422, content={"detail": "Check the submitted fields."})
+
+
+@app.middleware("http")
+async def private_responses(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
