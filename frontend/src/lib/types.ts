@@ -1,0 +1,297 @@
+// Shapes mirror the SARA API (see /openapi.json and FRONTEND_BRIEF.md). Keep them in sync.
+
+export type Role = "citizen" | "officer" | "admin";
+export type ComplaintStatus = "Pending" | "Assigned" | "In Progress" | "Resolved" | "Reopened" | "Closed";
+export type Queue = "ROUTINE" | "HUMAN_REVIEW" | "RESTRICTED_REVIEW";
+export type Language = "english" | "marathi" | "hindi" | "mixed" | "unknown";
+
+export interface User {
+  id: number;
+  username: string;
+  role: Role;
+  department_id: number | null;
+}
+
+export interface Category {
+  id: number;
+  code: string;
+  name: string;
+  department_id: number;
+  sla_hours: number;
+}
+
+export interface Department {
+  id: number;
+  name: string;
+  sla_hours: number;
+}
+
+export interface Location {
+  locality: string;
+  taluka: string;
+  pincode?: string | null;
+}
+
+export interface ComplaintCreate {
+  title: string;
+  description: string;
+  category_code: string;
+  location: Location;
+  urgency: number;
+  intake_confidence?: number | null;
+  intake_sensitive_hint?: boolean;
+}
+
+export interface Complaint {
+  id: number;
+  title: string;
+  description: string;
+  location: Location;
+  urgency: number;
+  category_code: string | null;
+  department: string;
+  status: ComplaintStatus;
+  created_at: string;
+  sla_deadline: string | null;
+  resolved_at: string | null;
+  escalated_at: string | null;
+  resolution_note: string | null;
+}
+
+export interface Draft {
+  language: Language;
+  title: string | null;
+  description: string | null;
+  category_code: string | null;
+  location: { locality: string | null; taluka: string | null; pincode: string | null };
+  urgency: number | null;
+}
+
+export interface Preview {
+  draft: Draft;
+  missing_fields: string[];
+  validation_errors: string[];
+  ready_for_confirmation: boolean;
+  payload: ComplaintCreate | null;
+  report_id: string;
+  requires_review: boolean;
+}
+
+export interface Transcription {
+  text: string;
+  languages: string[];
+}
+
+export interface AuditLog {
+  id: number;
+  action: string;
+  actor: string;
+  created_at: string;
+}
+
+export interface PolicyDecision {
+  complaint_id: number;
+  queue: Queue;
+  reason_code: string;
+  rule_text: string;
+  mask_identity: boolean;
+  external_ai_allowed: boolean;
+  ai_may_propose_resolution: boolean;
+  external_category_id: string | null;
+  policy_version: string;
+  decided_at: string;
+}
+
+export interface TraceInfo {
+  trace_id?: string | null;
+  public?: boolean;
+  url?: string;
+}
+
+export interface RunResult {
+  queue?: Queue;
+  reason_code?: string;
+  actions?: string[];
+  case_memory?: Record<string, unknown>;
+  duplicates?: Record<string, unknown>;
+  sla?: { status?: string; risk?: number };
+  recurrence?: { status?: string; matches?: number };
+  trace?: TraceInfo;
+}
+
+export type RunStatus = "queued" | "running" | "completed" | "needs_review" | "retry_pending" | "failed";
+
+export interface AgentRun {
+  id?: number;
+  run_id: string;
+  complaint_id?: number;
+  status: RunStatus;
+  attempts: number;
+  max_attempts?: number;
+  last_error_code: string | null;
+  result: RunResult | null;
+  created_at?: string;
+  updated_at: string;
+}
+
+export interface RecommendationStep {
+  action: string;
+  source_id: string;
+  evidence_quote: string;
+}
+
+export interface Recommendation {
+  status: "recommendation" | "insufficient_evidence" | "human_review_required";
+  steps: RecommendationStep[];
+  source_ids: string[];
+  model: string | null;
+  created_at: string;
+}
+
+export interface RiskFactors {
+  T: number;
+  D: number;
+  H: number;
+  B: number;
+}
+
+export interface Risk {
+  score: number;
+  level: "normal" | "watch" | "high";
+  factors: RiskFactors;
+  contributions: RiskFactors;
+  elapsed_hours: number;
+  remaining_hours: number;
+  deadline_reached: boolean;
+  overdue: boolean;
+  department_samples?: number;
+  category_samples?: number;
+  warnings: string[];
+  alert_reasons: string[];
+  recommendation: string | null;
+  requires_review: boolean;
+}
+
+export interface SlaAlert {
+  complaint_id?: number;
+  sla_deadline?: string;
+  risk_score: number;
+  risk_level: Risk["level"];
+  alert_details: Risk;
+  active: boolean;
+  first_seen_at?: string;
+  last_evaluated_at: string;
+}
+
+export interface SlaAssessment {
+  complaint_id: number;
+  department_id: number;
+  external_category_id: string | null;
+  status: ComplaintStatus;
+  urgency: number;
+  created_at: string;
+  sla_deadline: string;
+  active_reports: number;
+  active_work_units: number;
+  capacity: number;
+  risk: Risk;
+}
+
+export interface AiAuditEvent {
+  actor: string;
+  agent: string;
+  action: string;
+  model: string | null;
+  confidence: number | null;
+  reason_code: string | null;
+  reasoning: string | null;
+  details: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface DuplicateProposal {
+  id: number;
+  incoming_id?: number;
+  anchor_id: number;
+  semantic_similarity: number;
+  hours_apart?: number;
+  duplicate_score: number;
+  status: "pending" | "approved" | "rejected";
+}
+
+export interface Analysis {
+  complaint_id: number;
+  policy: PolicyDecision | null;
+  agent_runs: AgentRun[];
+  recommendations: Recommendation[];
+  duplicate_proposals: DuplicateProposal[];
+  sla_alerts: SlaAlert[];
+  ai_audit: AiAuditEvent[];
+  labels: string;
+}
+
+export interface ReviewItem {
+  id: number;
+  title: string;
+  status: ComplaintStatus;
+  urgency: number;
+  created_at: string;
+  sla_deadline: string | null;
+  queue: Queue;
+  reason_code: string;
+  rule_text: string;
+  mask_identity: boolean;
+}
+
+export interface DecisionResult {
+  proposal_id: number;
+  status: "approved" | "rejected";
+  incident_id: number | null;
+}
+
+export interface Incident {
+  id: number;
+  root_complaint_id: number;
+  created_at: string;
+  members: { complaint_id: number; status: ComplaintStatus; urgency: number; sla_deadline: string | null; added_at: string }[];
+}
+
+export interface NotificationRow {
+  id: number;
+  complaint_id: number | null;
+  channel: string;
+  audience: string;
+  template: string;
+  payload: Record<string, unknown>;
+  status: "pending" | "simulated" | "failed";
+  created_at: string;
+}
+
+export interface WebhookRow {
+  id: number;
+  complaint_id: number | null;
+  mock_webhook_id: string | null;
+  event: string;
+  payload: Record<string, unknown>;
+  status: "pending" | "delivered" | "simulated" | "failed";
+  attempts: number;
+  last_error: string | null;
+  created_at: string;
+}
+
+export interface SecurityEvent {
+  id: number;
+  created_at: string;
+  source: string;
+  severity: "low" | "medium" | "high";
+  actor_id: number | null;
+  complaint_id: number | null;
+  action: string;
+  decision: string;
+  reason_code: string;
+}
+
+export interface ProcessResult {
+  jobs: { job_id: number; complaint_id: number; status: RunStatus }[];
+  delivery: Record<string, unknown>;
+}
