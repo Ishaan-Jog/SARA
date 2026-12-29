@@ -375,6 +375,30 @@ export interface EvidenceBundle {
   label: string;
 }
 
+// extension 07: reopening & escalating missed deadlines
+export type EscalationLevel = "duty_officer" | "supervisor" | "senior_officer" | "human_intervention";
+
+export interface EscalationEvent {
+  id: number;
+  complaint_id: number;
+  from_level: EscalationLevel;
+  to_level: EscalationLevel;
+  trigger_type: string;
+  trigger_key: string;
+  reason: string;
+  actor: string;
+  created_at: string;
+}
+
+export interface EscalationTimeline {
+  complaint_id: number;
+  original_created_at: string;
+  current_deadline: string | null;
+  escalation_level: EscalationLevel;
+  current_owner_role: string;
+  reopen_count: number;
+  human_intervention_required: boolean;
+  escalations: EscalationEvent[];
 // Extension 06: recurring hotspots
 export type HotspotClass = "recurring" | "persistent_unrepaired" | "single_incident";
 

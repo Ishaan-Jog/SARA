@@ -1,6 +1,9 @@
 import type {
   AgentRun, Analysis, EvidenceBundle, EvidencePhoto, EvidenceReview, AuditLog, Category, Complaint, ComplaintCreate, ComplaintStatus, DecisionResult,
   Department, DuplicateProposal, Incident, NotificationRow, Preview, ProcessResult, ReviewItem,
+  ComplaintTask,
+  EscalationEvent,
+  EscalationTimeline, SecurityEvent, SlaAlert, SlaAssessment, TaskStatus, Transcription, User, WebhookRow,
   ComplaintTask, Hotspot, HotspotList, HotspotScan, Inspection, InspectionStatus, SecurityEvent, SlaAlert, SlaAssessment, TaskStatus, Transcription, User, WebhookRow,
 } from "./types";
 
@@ -189,6 +192,11 @@ export const api = {
   transferTask: (taskId: number, to_department_id: number, reason: string) =>
     request<ComplaintTask>(`/tasks/${taskId}/transfer`, { method: "POST", json: { to_department_id, reason } }),
 
+  // extension 07: reopening & escalating missed deadlines
+  escalationTimeline: (complaintId: number) =>
+    request<EscalationTimeline>(`/escalations/${complaintId}/timeline`),
+  sweepEscalations: (payload: { as_of?: string; complaint_id?: number }) =>
+    request<EscalationEvent[]>("/escalations/sweep", { method: "POST", json: payload }),
   // extension 06: recurring hotspots
   hotspots: (params: { lookback_days?: number; include_single?: boolean; include_unrepaired?: boolean; include_history?: boolean; as_of?: string; taluka?: string; locality?: string }) =>
     request<HotspotList>(`/hotspots${q(params)}`),
