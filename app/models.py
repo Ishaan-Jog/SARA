@@ -9,6 +9,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 
 class Department(Base):
     __tablename__ = "departments"
@@ -142,6 +143,11 @@ class Complaint(Base):
     )
 
     resolution_note: Mapped[str | None] = mapped_column(Text)
+
+    policy_version: Mapped[str | None] = mapped_column(Text)
+    answers_json: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    missing_fields: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    invalid_fields: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
 
     department: Mapped[Department] = relationship(
         back_populates="complaints"
