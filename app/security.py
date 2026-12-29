@@ -4,12 +4,13 @@ from typing import Annotated
 import jwt
 from jwt.exceptions import InvalidTokenError
 from pwdlib import PasswordHash
-from fastapi import Depends, HTTPException
+from fastapi import Request, Depends, HTTPException
 from fastapi.security import (
     HTTPBearer,
     HTTPAuthorizationCredentials
 )
 from app.database import DatabaseSession
+from app.ai.guard import event
 from app.models import User
 
 SECRET_KEY = os.environ["JWT_SECRET"]
@@ -71,6 +72,7 @@ def unauthorized():
 
 
 def get_current_user(
+    request: Request,
     db: DatabaseSession,
     credentials: Annotated[
         HTTPAuthorizationCredentials | None,
@@ -78,8 +80,13 @@ def get_current_user(
     ]
 ) -> User:
 
+    def denied():
+        if request.method in ("POST", "PATCH", "PUT", "DELETE"):
+            event(db, "AUTHENTICATION_REQUIRED")
+        return unauthorized()
+
     if credentials is None:
-        raise unauthorized()
+        raise denied()
 
     try:
         payload = jwt.decode(
@@ -96,13 +103,14 @@ def get_current_user(
         user_id = int(payload["sub"])
 
     except (InvalidTokenError, ValueError, TypeError):
-        raise unauthorized()
+        raise denied()
 
     user = db.get(User, user_id)
 
     if user is None or not user.is_active:
-        raise unauthorized()
+        raise denied()
 
+    request.state.actor = user.id
     return user
 
 

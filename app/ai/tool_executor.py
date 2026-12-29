@@ -1,5 +1,7 @@
+import json
 from typing import Any
-from pydantic import ValidationError
+from app.authorization import decide, unrestricted_complaint
+from app.ai.guard import event, safe_output
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.models import Complaint, Department, Category, User
@@ -39,7 +41,8 @@ class ReadOnlyTools:
                 Complaint.department_id == Department.id
             )
             .where(
-                Complaint.citizen_id == self.citizen_id
+                Complaint.citizen_id == self.citizen_id,
+                unrestricted_complaint()
             )
         )
 
@@ -169,10 +172,12 @@ class ReadOnlyTools:
             .all()
         )
 
+        if not rows:
+            return {"ok": False, "error": "Department unavailable."}
         return {
             "ok": True,
             "department": {
-                "name": rows[1]["department"],
+                "name": rows[0]["department"],
                 "categories": list({
                     row["category_code"]
                     for row in rows
@@ -181,60 +186,50 @@ class ReadOnlyTools:
         }
 
 
-def execute_tool(
-    name: str,
-    arguments: str,
-    executor: ReadOnlyTools
-) -> dict[str, Any]:
 
-    if len(arguments) > 2000:
-        return {
-            "ok": False,
-            "error": "Tool arguments are too large."
-        }
+ARGUMENTS = {
+    "get_complaint_status": ComplaintStatusArguments,
+    "list_my_complaints": ListComplaintsArguments,
+    "list_categories": EmptyArguments,
+    "get_department_info": DepartmentInfoArguments,
+}
 
+
+def record_denial(executor, code, action="unknown", source="TOOL_CALL"):
+    db = getattr(executor, "db", None)
+    if isinstance(db, Session):
+        event(db, code, actor=executor.citizen_id, source=source, action=action)
+
+
+def unique_keys(pairs):
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("Duplicate key")
+    return dict(pairs)
+
+
+def execute_tool(name: str, arguments: str, executor: ReadOnlyTools) -> dict[str, Any]:
+    db = getattr(executor, "db", None)
+    role = "citizen"  # ReadOnlyTools constructor admits only citizens.
+    if isinstance(db, Session):
+        role = db.scalar(select(User.role).where(
+            User.id == executor.citizen_id, User.is_active.is_(True)
+        ).with_for_update(read=True))
+    decision = decide(role or "", name if isinstance(name, str) else "")
+    if not decision.allowed or name not in ARGUMENTS:
+        record_denial(executor, decision.reason_code, decision.action)
+        return {"ok": False, "error": "Unknown or unavailable tool."}
     try:
-        if name == "get_complaint_status":
-            args = (
-                ComplaintStatusArguments.model_validate_json(
-                    arguments
-                )
-            )
-
-            return executor.get_complaint_status(
-                complaint_id=args.complaint_id
-            )
-
-        elif name == "list_my_complaints":
-            args = (
-                ListComplaintsArguments.model_validate_json(
-                    arguments
-                )
-            )
-
-            return executor.list_my_complaints(
-                limit=args.limit
-            )
-
-        elif name == "list_categories":
-            EmptyArguments.model_validate_json(
-                arguments
-            )
-
-            return executor.list_categories()
-
-        elif name == "get_department_info":
-            args = DepartmentInfoArguments.model_validate_json(arguments)
-            return executor.get_department_info(department_name=args.department_name)
-
-        else:
-            return {
-                "ok": False,
-                "error": "Unknown or unavailable tool."
-            }
-
-    except ValidationError:
-        return {
-            "ok": False,
-            "error": "Invalid tool arguments."
-        }
+        if not isinstance(arguments, str) or len(arguments) > 2000:
+            raise ValueError
+        raw = json.loads(arguments, object_pairs_hook=unique_keys)
+        args = ARGUMENTS[name].model_validate(raw)
+        if isinstance(args, DepartmentInfoArguments) and not safe_output(args.department_name):
+            raise ValueError
+    except (ValueError, RecursionError):
+        record_denial(executor, "INVALID_TOOL_ARGUMENT", name)
+        return {"ok": False, "error": "Invalid tool arguments."}
+    # The dispatch name must exist in both the published registry and schema map.
+    result = getattr(executor, name)(**args.model_dump())
+    if not result["ok"]:
+        record_denial(executor, "RESOURCE_UNAVAILABLE", name)
+    return result

@@ -1,4 +1,6 @@
 import os
+from app.ai.guard import inspect_input
+from app.authorization import authorize
 from fastapi import APIRouter, HTTPException
 from sqlalchemy.exc import SQLAlchemyError
 from app.database import DatabaseSession
@@ -25,11 +27,11 @@ def chat(
     db: DatabaseSession,
     user: CurrentUser
 ):
-    if user.role != "citizen":
-        raise HTTPException(
-            status_code=403,
-            detail="Only citizens can use this assistant."
-        )
+    authorize(db, user, "assistant")
+    finding = inspect_input(db, user.id, data.message, "assistant")
+    if finding.suspicious:
+        return AssistantResponse(answer="Use the complaint form to report the issue for review.", tool_results=[])
+    db.commit()  # Release the account lock before waiting on the external service.
 
     executor = ReadOnlyTools(
         db=db,

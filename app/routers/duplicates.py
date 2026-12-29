@@ -1,4 +1,6 @@
 from typing import Literal
+from app.authorization import authorize
+from app.ai.guard import event, inspect_input
 from fastapi import (
     APIRouter,
     HTTPException,
@@ -49,12 +51,8 @@ class ReviewRequest(BaseModel):
     )
 
 
-def require_admin(user):
-    if user.role != "admin":
-        raise HTTPException(
-            status_code=403,
-            detail="Administrator access required"
-        )
+def require_admin(db, user):
+    authorize(db, user, "incident")
 
 
 @router.post(
@@ -72,7 +70,7 @@ def propose_duplicates(
     )
 ):
 
-    require_admin(user)
+    require_admin(db, user)
 
     try:
 
@@ -87,6 +85,7 @@ def propose_duplicates(
         return results
 
     except IncidentError as exc:
+        event(db, "INCIDENT_UNAVAILABLE", actor=user.id, action="incident")
 
         db.rollback()
 
@@ -125,7 +124,7 @@ def list_pending_proposals(
     )
 ):
 
-    require_admin(user)
+    require_admin(db, user)
 
     rows = db.execute(
         text(
@@ -174,10 +173,11 @@ def decide_proposal(
     proposal_id: int = Path(gt=0)
 ):
 
-    require_admin(user)
+    require_admin(db, user)
 
     try:
 
+        inspect_input(db, user.id, data.note, 'review')
         result = review_proposal(
             db=db,
             proposal_id=proposal_id,
@@ -191,6 +191,7 @@ def decide_proposal(
         return result
 
     except IncidentError as exc:
+        event(db, "INCIDENT_UNAVAILABLE", actor=user.id, action="incident")
 
         db.rollback()
 
@@ -233,7 +234,7 @@ def get_incident(
     incident_id: int = Path(gt=0)
 ):
 
-    require_admin(user)
+    require_admin(db, user)
 
     incident = db.execute(
         text(
