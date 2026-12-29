@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Check, CircleDot, RotateCcw } from "lucide-react";
+import { ArrowLeft, Camera, Check, CircleDot, RotateCcw } from "lucide-react";
 import { api } from "../../lib/api";
 import { useI18n, type TKey } from "../../lib/i18n";
 import { fmtDate, fmtDateTime } from "../../lib/format";
 import type { Complaint } from "../../lib/types";
 import { Button, ErrorNote, Spinner, StatusBadge, useLoad } from "../../components/ui";
+import { AuthImage } from "../../components/Evidence";
 
 /**
  * Timeline built only from fields the API returns. Stages a complaint has not
@@ -86,6 +87,8 @@ export function ComplaintDetail() {
             </section>
           )}
 
+          <CitizenPhotos complaintId={c.id} canAdd={c.status !== "Closed"} />
+
           <div className="mt-6 grid gap-6 md:grid-cols-[1.4fr_1fr]">
             <section className="rounded-[var(--radius-panel)] border border-line bg-white p-5">
               <p className="whitespace-pre-line">{c.description}</p>
@@ -121,3 +124,61 @@ export function ComplaintDetail() {
     </div>
   );
 }
+
+/** Repair-evidence outcome in plain words, the photos, and "add a photo of the problem". */
+function CitizenPhotos({ complaintId, canAdd }: { complaintId: number; canAdd: boolean }) {
+  const { t } = useI18n();
+  const ev = useLoad(() => api.evidence(complaintId), [complaintId]);
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null);
+  const latest = ev.data?.reviews[0];
+  const line = !latest ? null
+    : latest.status === "pending" ? t("ev_pending")
+    : latest.status === "approved" ? t("ev_approved")
+    : latest.status === "rejected" ? t("ev_rejected")
+    : t("ev_plausible");
+
+  async function add(file: File) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await api.uploadEvidence(complaintId, "before", file);
+      setMsg({ text: t("ev_added") });
+      ev.reload();
+    } catch (e) {
+      setMsg({ text: (e as Error).message, error: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!ev.data) return null;
+  return (
+    <section className="mt-6 rounded-[var(--radius-panel)] border border-line bg-white p-5" aria-labelledby="photos">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="photos" className="text-lg font-semibold">{t("ev_title")}</h2>
+        {canAdd && (
+          <>
+            <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="sr-only" aria-label={t("ev_add_before")}
+              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void add(f); }} />
+            <Button variant="secondary" size="sm" busy={busy} onClick={() => input.current?.click()}><Camera className="size-4" aria-hidden />{t("ev_add_before")}</Button>
+          </>
+        )}
+      </div>
+      {line && <p className="mt-2 rounded-md bg-sky px-3 py-2 text-primary">{line}</p>}
+      {msg && <p role="status" className={`mt-2 text-sm ${msg.error ? "text-critical-dark" : "text-success"}`}>{msg.text}</p>}
+      {ev.data.photos.length > 0 && (
+        <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {ev.data.photos.map((p) => (
+            <li key={p.id}>
+              <AuthImage photo={p} className="aspect-[4/3] w-full rounded-md" />
+              <p className="mt-1 text-sm text-muted">{p.kind === "before" ? t("ev_before") : t("ev_after")}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+

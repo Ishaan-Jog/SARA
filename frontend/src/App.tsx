@@ -21,6 +21,7 @@ const Sla = lazy(() => import("./pages/staff/Sla").then((m) => ({ default: m.Sla
 const Duplicates = lazy(() => import("./pages/staff/Duplicates").then((m) => ({ default: m.Duplicates })));
 const AgentRuns = lazy(() => import("./pages/staff/AgentRuns").then((m) => ({ default: m.AgentRuns })));
 const Outbox = lazy(() => import("./pages/staff/Outbox").then((m) => ({ default: m.Outbox })));
+const EvidenceReviews = lazy(() => import("./pages/staff/EvidenceReviews").then((m) => ({ default: m.EvidenceReviews })));
 const Security = lazy(() => import("./pages/staff/Security").then((m) => ({ default: m.Security })));
 
 /** Chooses which screens to show. The API enforces every permission itself. */
@@ -53,6 +54,7 @@ export function App() {
         <Route path="duplicates" element={<RequireRole roles={["admin"]}><Duplicates /></RequireRole>} />
         <Route path="agents" element={<RequireRole roles={["admin"]}><AgentRuns /></RequireRole>} />
         <Route path="outbox" element={<RequireRole roles={["admin"]}><Outbox /></RequireRole>} />
+        <Route path="evidence" element={<RequireRole roles={["admin"]}><EvidenceReviews /></RequireRole>} />
         <Route path="security" element={<RequireRole roles={["admin"]}><Security /></RequireRole>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

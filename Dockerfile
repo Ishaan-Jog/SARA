@@ -8,6 +8,7 @@ RUN python -m pip install --no-cache-dir -r requirements.txt
 COPY app app
 COPY data data
 COPY tests tests
+COPY scripts scripts
 COPY main.py .
 USER sara
 CMD ["python", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

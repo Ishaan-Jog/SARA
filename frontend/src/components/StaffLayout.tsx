@@ -1,7 +1,7 @@
 import { Suspense, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
-  Activity, AlertOctagon, Gauge, GitMerge, Inbox, LayoutDashboard, ListChecks, LogOut, Menu, Send, ShieldAlert, X,
+  Activity, AlertOctagon, Camera, Gauge, GitMerge, Inbox, LayoutDashboard, ListChecks, LogOut, Menu, Send, ShieldAlert, X,
 } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { Logo } from "./Logo";
@@ -12,6 +12,7 @@ const NAV = [
   { to: "/staff/review", label: "Human review", icon: ListChecks, admin: false },
   { to: "/staff/sla", label: "SLA intelligence", icon: Gauge, admin: true },
   { to: "/staff/duplicates", label: "Duplicate incidents", icon: GitMerge, admin: true },
+  { to: "/staff/evidence", label: "Evidence review", icon: Camera, admin: true },
   { to: "/staff/agents", label: "Agent runs", icon: Activity, admin: true },
   { to: "/staff/outbox", label: "Notifications & actions", icon: Send, admin: true },
   { to: "/staff/security", label: "Security events", icon: ShieldAlert, admin: true },

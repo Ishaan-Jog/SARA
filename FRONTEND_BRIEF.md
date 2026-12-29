@@ -41,6 +41,7 @@ Design: colours, type and tone from the master prompt (navy `#172B4D`, primary `
 | `GET /agent-runs?status=`, `POST /agent-runs/process` | admin | runs (below); process returns 503 if AI keys are missing |
 | `GET /outbox/notifications`, `GET /outbox/webhooks` | admin | outbox rows (below) |
 | `POST /complaints/escalate-overdue` | admin | marks overdue complaints escalated |
+| `POST /complaints/{id}/evidence`, `GET /complaints/{id}/evidence`, `GET /evidence/{id}/image`, `POST /complaints/{id}/evidence/assess`, `GET /evidence-reviews`, `POST /evidence-reviews/{id}/decision` | staff (citizen: own complaint, before photo only; reviews: admin) | field verification, see [EXTENSION_04.md](EXTENSION_04.md) |
 | `GET /security/events?severity=&limit=&offset=`, `GET /security/review` | admin | prompt-injection and abuse signals (codes only, no user text); see [EXTENSION_02.md](EXTENSION_02.md) |
 | `POST /assistant/chat` | citizen | `{message}` → `{answer, tool_results}`: status questions about the citizen's own complaints |
 
