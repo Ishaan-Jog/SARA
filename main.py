@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Request, Depends
 from fastapi.exceptions import RequestValidationError
 from fastapi.concurrency import run_in_threadpool
+from fastapi.middleware.cors import CORSMiddleware
 from app.ai.guard import event
 from app.routers.security import router as security_router
 from fastapi.responses import JSONResponse
@@ -28,6 +29,24 @@ app = FastAPI(
     title="SARA",
     description="Role-based Grievance Management API",
     version=VERSION
+)
+
+# Browsers may call the API only from these origins (the frontend dev servers).
+# Auth uses a bearer token, not cookies, so credentials stay off.
+FRONTEND_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "FRONTEND_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173"
+    ).split(",")
+    if origin.strip() and origin.strip() != "*"
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=FRONTEND_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH"],
+    allow_headers=["Authorization", "Content-Type"]
 )
 
 app.include_router(security_router)
