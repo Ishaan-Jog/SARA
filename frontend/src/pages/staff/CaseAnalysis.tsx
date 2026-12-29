@@ -6,6 +6,7 @@ import { useAuth } from "../../lib/auth";
 import { fmtDateTime, humanize, relativeDeadline } from "../../lib/format";
 import type { Analysis, AuditLog, Complaint, ComplaintStatus } from "../../lib/types";
 import { RiskBreakdown, TraceLink, runTone } from "../../components/staff";
+import { TasksPanel } from "../../components/TasksPanel";
 import { EvidencePanel } from "../../components/Evidence";
 import { Badge, Button, ErrorNote, QueueBadge, Spinner, StatusBadge, inputClass, useLoad } from "../../components/ui";
 
@@ -153,6 +154,9 @@ function CaseView({ complaint: c, analysis: a, audit, onChange }: { complaint: C
             <EvidencePanel complaintId={c.id} isAdmin={isAdmin} onChange={onChange} />
           </Step>
 
+          <li>
+            <TasksPanel complaintId={c.id} onTaskChange={onChange} />
+          </li>
           <li>
             <AuditTrail ai={a.ai_audit} human={audit} />
           </li>
