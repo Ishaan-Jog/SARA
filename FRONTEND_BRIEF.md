@@ -24,8 +24,9 @@ Design: colours, type and tone from the master prompt (navy `#172B4D`, primary `
 | `GET /auth/me` | signed in | → `{id, username, role, department_id}` |
 | `GET /categories`, `GET /departments` | signed in | → `[{id, code, name, department_id, sla_hours}]`, `[{id, name, sla_hours}]` |
 | `POST /intake/transcribe` | citizen | multipart field `audio` (webm/mp4/m4a/mp3/wav, ≤10 MB) → `{text, languages}`. 422 = unusable audio, 503 = voice unavailable (fall back to typing) |
-| `POST /intake/extract` | citizen | `{text}` (≤3000 chars) → `ComplaintPreview` (below). Nothing is saved |
-| `POST /complaints` | citizen | `ComplaintCreate` → `Complaint` (201) |
+| `POST /intake/extract` | citizen | `{text}` (≤3000 chars) → `ComplaintPreview` + `report_id` (UUID) + `requires_review`. Saves a protected draft only; no complaint yet |
+| `POST /intake/confirm` | citizen (owner of the report) | `{report_id, confirmed: true, payload: ComplaintCreate}` → `Complaint` (201). Same report again returns the same complaint; expires after 24 h (409) |
+| `POST /complaints` | citizen | `ComplaintCreate` → `Complaint` (201). Manual path only: the chat flow uses `/intake/confirm` |
 | `GET /complaints?status=&skip=&limit=` | signed in | citizens: own; officers: own department; admins: all |
 | `GET /complaints/{id}` | signed in, scoped | → `Complaint`; 404 when not allowed (restricted cases hide as 404) |
 | `POST /complaints/{id}/confirm-resolution` | citizen owner | only when status is `Resolved` → status `Closed` |
@@ -44,7 +45,7 @@ Design: colours, type and tone from the master prompt (navy `#172B4D`, primary `
 
 ### Shapes you will render
 
-- **ComplaintPreview**: `{draft: {language, title, description, category_code, location: {locality, taluka, pincode}, urgency}, missing_fields: string[], validation_errors: string[], ready_for_confirmation: boolean, payload: ComplaintCreate | null}`. Any draft field may be `null`.
+- **ComplaintPreview** (from `/intake/extract`, plus `report_id` and `requires_review`): `{draft: {language, title, description, category_code, location: {locality, taluka, pincode}, urgency}, missing_fields: string[], validation_errors: string[], ready_for_confirmation: boolean, payload: ComplaintCreate | null}`. Any draft field may be `null`.
 - **ComplaintCreate**: `{title, description, category_code, location: {locality, taluka, pincode?}, urgency 1-5}` (pincode = 6 digits starting 1-9).
 - **Complaint**: `{id, title, description, location, urgency, category_code, department, status, created_at, sla_deadline, resolved_at, escalated_at, resolution_note}`. Status is one of `Pending, Assigned, In Progress, Resolved, Reopened, Closed`.
 - **Analysis**: `{complaint_id, policy: {queue, reason_code, rule_text, mask_identity, external_ai_allowed, ai_may_propose_resolution, external_category_id, policy_version, decided_at} | null, agent_runs: [{run_id, status, attempts, last_error_code, result, updated_at}], recommendations: [{status, steps: [{action, source_id, evidence_quote}], source_ids, model, created_at}], duplicate_proposals: [...], sla_alerts: [{risk_score, risk_level, alert_details, active, last_evaluated_at}], ai_audit: [{actor, agent, action, model, confidence, reason_code, reasoning, details, created_at}], labels}`. Show `labels` as the AI disclaimer.
@@ -58,7 +59,7 @@ Design: colours, type and tone from the master prompt (navy `#172B4D`, primary `
 1. **Sign in / register** (username + password).
 2. **Home**: hero ("Your Voice Deserves to Be Heard."), the 4 "how it works" steps, trust points. No invented statistics, no government logos.
 3. **Complaint chat** (the core): the citizen types, or records voice → `/intake/transcribe` → the text is shown in the input box to edit before sending. Keep the conversation; on each turn send **all citizen messages joined** to `/intake/extract`. Show what SARA understood, and ask for each item in `missing_fields` with friendly questions (urgency as 1-5 buttons). Suggested prompts from the master prompt. Never show a transcript that the API did not return.
-4. **Preview card** → **Edit details** (editable form, category picker from `/categories`) → **"Please review your complaint before submission."** → **Confirm & Submit** (`POST /complaints` with `payload` or the edited values). Nothing is submitted without that click.
+4. **Preview card** → **Edit details** (editable form, category picker from `/categories`) → **"Please review your complaint before submission."** → **Confirm & Submit** (`POST /intake/confirm` with the preview's `report_id`, `confirmed: true` and `payload` or the edited values). If `requires_review` is true, tell the citizen an officer will review it first. Nothing is submitted without that click.
 5. **Success screen**: real `id` from the response, submission date, category, status, a copy-ID button, "Track complaint".
 6. **My complaints**: cards from `GET /complaints`, with filters (All / Assigned / In Progress / Resolved / Reopened / Closed), search by ID or title, and newest-first sorting. Include an empty state.
 7. **Complaint detail + timeline**: build the timeline only from real fields (`created_at`, `status`, `resolved_at`, `escalated_at`, `resolution_note`). Do not show stages the complaint hasn't reached.
@@ -86,7 +87,7 @@ Design: colours, type and tone from the master prompt (navy `#172B4D`, primary `
 
 ## 5. Gaps to know about (backend, not the frontend's job)
 
-- `POST /intake/confirm` (owner-bound report UUID, described in EXTENSION_02.md) is **not** on main at `b501840`; until it is restored, submit with `POST /complaints`.
+- Without an OpenAI key, `/intake/extract` still works with a conservative offline draft (fewer fields filled); the citizen fills the rest in the edit form.
 - `reopen` takes no reason. Do not pretend a dispute reason was saved. Ask the backend owner if you need it.
 - Audit logs, the analysis view and the review queue are staff-only; the citizen timeline uses complaint fields.
 - `/agent-runs/process` needs an OpenAI key on the server; Langfuse links need the LANGFUSE_* settings (README §6).

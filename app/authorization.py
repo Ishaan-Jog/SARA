@@ -14,6 +14,7 @@ READ_TOOLS = frozenset(item["name"] for item in TOOL_DEFINITIONS)
 ROLES = {
     "register": {"citizen"},
     "reopen": {"citizen"},
+    "confirm": {"citizen"},
     "status": {"officer", "admin"},
     "escalate": {"admin"},
     "incident": {"admin"},
