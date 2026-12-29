@@ -49,6 +49,8 @@ services:
       LANGFUSE_SESSION_ID: ${LANGFUSE_SESSION_ID:-sara-demo}
       LANGFUSE_ENVIRONMENT: ${LANGFUSE_ENVIRONMENT:-development}
       OPENAI_TRANSCRIBE_MODEL: ${OPENAI_TRANSCRIBE_MODEL:-gpt-transcribe}
+      OPENAI_TTS_MODEL: ${OPENAI_TTS_MODEL:-gpt-4o-mini-tts}
+      OPENAI_TTS_VOICE: ${OPENAI_TTS_VOICE:-coral}
       FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"

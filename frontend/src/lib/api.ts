@@ -93,12 +93,27 @@ export const api = {
   extract: (text: string) => request<Preview>("/intake/extract", { method: "POST", json: { text } }),
   confirm: (report_id: string, payload: ComplaintCreate) =>
     request<Complaint>("/intake/confirm", { method: "POST", json: { report_id, confirmed: true, payload } }),
-  transcribe: (audio: Blob) => {
+  transcribe: (audio: Blob, language?: "en" | "hi" | "mr") => {
     const form = new FormData();
+    if (language) form.append("language", language);
     const type = audio.type.split(";")[0];
     const ext = type.includes("mp4") ? "mp4" : type.includes("wav") ? "wav" : "webm";
     form.append("audio", audio, `recording.${ext}`);
     return request<Transcription>("/intake/transcribe", { method: "POST", body: form });
+  },
+
+  /** MP3 of one of SARA's short messages (fallback when the browser has no voice). */
+  speak: async (text: string, language: "en" | "hi" | "mr") => {
+    const headers = new Headers({ "Content-Type": "application/json" });
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    let response: Response;
+    try {
+      response = await fetch(`${BASE}/intake/speak`, { method: "POST", headers, body: JSON.stringify({ text, language }) });
+    } catch {
+      throw new ApiError(0, messageFrom(0, null));
+    }
+    if (!response.ok) throw new ApiError(response.status, messageFrom(response.status, safeJson(await response.text())));
+    return response.blob();
   },
 
   // complaints

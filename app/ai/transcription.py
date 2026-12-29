@@ -32,6 +32,11 @@ EXTENSION_BY_TYPE = {
 ALLOWED_EXTENSIONS = {"mp3", "mp4", "mpeg", "mpga", "m4a", "wav", "webm"}
 
 
+# The interface language the citizen chose, as a hint for the transcriber.
+# Marathi and Hindi speakers often mix in English, so English stays in the hint.
+LANGUAGE_HINTS = {"en": ["en"], "hi": ["hi", "en"], "mr": ["mr", "en"]}
+
+
 class AudioRejected(ValueError):
     """The upload is not usable audio (empty, too large or unsupported)."""
 
@@ -51,8 +56,18 @@ def audio_extension(filename: str | None, content_type: str | None) -> str:
     raise AudioRejected("Unsupported audio format. Use webm, mp4, m4a, mp3 or wav.")
 
 
+def language_options(model: str, language: str | None) -> dict:
+    """gpt-transcribe takes a list of likely languages; older models take one."""
+    hint = LANGUAGE_HINTS.get(language or "")
+    if not hint:
+        return {}
+    if model.startswith(("gpt-transcribe", "gpt-live-transcribe")):
+        return {"languages": hint}
+    return {"language": hint[0]}
+
+
 def transcribe_audio(audio: bytes, *, filename: str | None, content_type: str | None,
-                     client: OpenAI, model: str) -> dict:
+                     client: OpenAI, model: str, language: str | None = None) -> dict:
     if not audio:
         raise AudioRejected("The recording is empty.")
     if len(audio) > MAX_AUDIO_BYTES:
@@ -62,12 +77,13 @@ def transcribe_audio(audio: bytes, *, filename: str | None, content_type: str | 
     with observability.trace(
         "voice-transcription", trace_name="voice-intake", as_type="generation", model=model,
         tags=["sara", "intake", "voice"],
-        input={"audio_bytes": len(audio), "format": extension},
+        input={"audio_bytes": len(audio), "format": extension, "language_hint": language},
     ) as (generation, _info):
         try:
             result = client.audio.transcriptions.create(
                 model=model,
                 file=(f"complaint.{extension}", audio, content_type or f"audio/{extension}"),
+                **language_options(model, language),
             )
         except AuthenticationError as exc:
             raise LLMError("OpenAI authentication failed") from exc
