@@ -171,3 +171,7 @@ LANGFUSE_PUBLIC_TRACES=true
 
 The background worker sends traces after each pass, so traces from a short one-pass run still arrive.
 
+## 7. Frontend
+
+The frontend spec is [FRONTEND_BRIEF.md](FRONTEND_BRIEF.md). It lists the real endpoints, roles, response shapes and what not to build. The API accepts browser calls from the Vite dev server (`http://localhost:5173`). Set FRONTEND_ORIGINS in .env.docker for any other address. Voice input uses `POST /intake/transcribe` and needs OPENAI_API_KEY.
+
