@@ -1,0 +1,54 @@
+import { useState, type FormEvent } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Button, ErrorNote, Field, inputClass } from "../../components/ui";
+import { isStaff, useAuth } from "../../lib/auth";
+import { useI18n } from "../../lib/i18n";
+
+export function SignIn() {
+  const { t } = useI18n();
+  const { signIn, register } = useAuth();
+  const navigate = useNavigate();
+  const from = (useLocation().state as { from?: string } | null)?.from;
+  const [mode, setMode] = useState<"signin" | "register">("signin");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const user = mode === "signin" ? await signIn(username.trim(), password) : await register(username.trim(), password);
+      navigate(from ?? (isStaff(user) ? "/staff" : "/report"), { replace: true });
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-md px-4 py-12">
+      <h1 className="text-3xl font-bold text-navy">{mode === "signin" ? t("signin_title") : t("register_title")}</h1>
+      <form onSubmit={submit} className="mt-8 space-y-5 rounded-[var(--radius-panel)] border border-line bg-white p-6">
+        <Field label={t("username")} htmlFor="username" hint={mode === "register" ? t("username_hint") : undefined}>
+          <input id="username" className={inputClass} autoComplete="username" required minLength={3} maxLength={100}
+            pattern="[a-z0-9_.\-]+" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} />
+        </Field>
+        <Field label={t("password")} htmlFor="password" hint={mode === "register" ? t("password_hint") : undefined}>
+          <input id="password" type="password" className={inputClass} required
+            minLength={mode === "register" ? 12 : 1} maxLength={128}
+            autoComplete={mode === "signin" ? "current-password" : "new-password"}
+            value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+        {error && <ErrorNote message={error} />}
+        <Button type="submit" busy={busy} className="w-full" size="lg">{mode === "signin" ? t("signin_btn") : t("register_btn")}</Button>
+      </form>
+      <button className="mt-5 font-semibold text-primary hover:underline" onClick={() => { setMode(mode === "signin" ? "register" : "signin"); setError(null); }}>
+        {mode === "signin" ? t("to_register") : t("to_signin")}
+      </button>
+    </div>
+  );
+}
