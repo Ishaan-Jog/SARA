@@ -1,4 +1,5 @@
 from openai import OpenAI
+from app.ai.guard import cleared_history, event
 from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import text, bindparam
 from sqlalchemy.orm import Session
@@ -72,19 +73,25 @@ def index_history(
                 """
                 SELECT
                     h.grievance_id,
-                    h.complaint_text
+                    h.complaint_text, h.resolution_text, h.category_id, h.citizen_feedback
                 FROM demo_rag_eligible h
 
+                JOIN demo_categories m ON m.category_id=h.category_id
                 LEFT JOIN demo_case_embeddings e
                     ON e.grievance_id = h.grievance_id
 
-                WHERE e.grievance_id IS NULL
+                WHERE e.grievance_id IS NULL AND m.auto_resolution_allowed
 
                 ORDER BY h.grievance_id
                 """
             )
         ).all()
 
+        eligible = [r for r in rows if cleared_history(r)]
+        if len(eligible) != len(rows):
+            event(db, "SUSPICIOUS_RETRIEVED_CONTEXT", source="RETRIEVED_CASE",
+                  action="index", decision="EXCLUDE_CONTEXT")
+        rows = eligible
     if not rows:
 
         print("All eligible cases are already indexed.")

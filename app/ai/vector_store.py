@@ -1,3 +1,5 @@
+from app.authorization import protected
+from app.ai.guard import plain, public_terms, scan
 from dataclasses import dataclass
 import hashlib
 from collections.abc import Sequence
@@ -131,6 +133,8 @@ def index_complaint(
         if complaint is None:
             raise ValueError("Complaint not found")
 
+        if complaint.restricted or protected(db, complaint.category_id):
+            raise ValueError("Report requires human review")
         source_text = prepare_complaint_text(
             complaint.title,
             complaint.description
@@ -152,8 +156,11 @@ def index_complaint(
         ):
             return False
 
+    cleared = public_terms(source_text)
+    if scan(source_text).suspicious or not cleared:
+        raise ValueError("Report requires human review")
     vector = embed_text(
-        text=source_text,
+        text=cleared,
         client=client,
         config=config
     )
@@ -180,6 +187,8 @@ def index_complaint(
             complaint.description
         )
 
+        if complaint.restricted or protected(db, complaint.category_id, lock=True):
+            raise ValueError("Report requires human review")
         if current_text != source_text:
             raise ValueError(
                 "Complaint changed during indexing. Retry."
@@ -251,7 +260,7 @@ def search_my_complaints(
     return [
         SearchResult(
             complaint_id=complaint_id,
-            title=title,
+            title=plain(title),
             distance=float(distance_value),
             similarity=float(
                 np.clip(
