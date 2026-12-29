@@ -102,8 +102,14 @@ def test_live_catalog_prefers_official_codes(test_env):
     assert ("C003", "Water Supply / Pipeline leakage") in after
 
 
-@pytest.mark.parametrize("code,queue", [("C003", "ROUTINE"), ("C017", "RESTRICTED_REVIEW")])
-def test_ready_preview_submits_without_catalog_mismatch(test_env, monkeypatch, code, queue):
+@pytest.mark.parametrize("code,queue,text", [
+    ("C003", "ROUTINE", "Water pipeline leaking near the bus stand in Bhokar town 431801."),
+    ("C017", "RESTRICTED_REVIEW", "A man keeps following women near the bus stand in Bhokar town 431801."),
+])
+def test_ready_preview_submits_without_catalog_mismatch(test_env, monkeypatch, code, queue, text):
+    """Extension 02 flow on the official catalog: the model answers only with
+    catalog codes, the local draft keeps the location, and /intake/confirm
+    turns the owner-bound preview into a complaint with the right policy."""
     client, connection = test_env
     seed_official_data(connection)
     citizen = register_citizen(client, f"intake_{code.lower()}")
@@ -112,14 +118,18 @@ def test_ready_preview_submits_without_catalog_mismatch(test_env, monkeypatch, c
     def fake_create_client():
         yield fake_client(code)
 
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-used")
     monkeypatch.setattr("app.routers.intake.create_client", fake_create_client)
-    preview = client.post("/intake/extract", headers=citizen, json={"text": "citizen message"})
+    preview = client.post("/intake/extract", headers=citizen, json={"text": text})
     assert preview.status_code == 200, preview.text
     body = preview.json()
+    assert body["draft"]["category_code"] == code
+    assert body["draft"]["location"]["taluka"] == "Bhokar"  # local, never the model's
     assert body["ready_for_confirmation"] is True
-    assert body["payload"]["category_code"] == code
+    assert body["requires_review"] is (queue != "ROUTINE")
 
-    created = client.post("/complaints", headers=citizen, json=body["payload"])
+    created = client.post("/intake/confirm", headers=citizen, json={
+        "report_id": body["report_id"], "confirmed": True, "payload": body["payload"]})
     assert created.status_code == 201, created.text
     decision = connection.exec_driver_sql(
         "SELECT queue FROM complaint_policy_decisions WHERE complaint_id = %s", (created.json()["id"],)
