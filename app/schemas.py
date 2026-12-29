@@ -18,6 +18,7 @@ class ComplaintStatus(str, Enum):
     IN_PROGRESS = "In Progress"
     RESOLVED = "Resolved"
     REOPENED = "Reopened"
+    CLOSED = "Closed"
 
 
 class LoginRequest(BaseModel):
@@ -96,6 +97,14 @@ class ComplaintCreate(ComplaintBase):
         min_length=1,
         max_length=50
     )
+
+    # Optional intake signals. They can only make the policy decision MORE
+    # conservative (human review), never grant extra permissions.
+    intake_confidence: float | None = Field(
+        default=None, ge=0, le=1
+    )
+
+    intake_sensitive_hint: bool = False
 
 
 class ComplaintResponse(ComplaintBase):
