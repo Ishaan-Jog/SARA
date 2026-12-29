@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Search } from "lucide-react";
+import { FileClock, Search, Trash2 } from "lucide-react";
 import { api } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { fmtDate } from "../../lib/format";
 import type { ComplaintStatus } from "../../lib/types";
-import { Empty, ErrorNote, Spinner, StatusBadge, inputClass, useLoad } from "../../components/ui";
+import { Button, Empty, ErrorNote, Spinner, StatusBadge, inputClass, useLoad } from "../../components/ui";
+import { FollowupReplies } from "../../components/CitizenExtras";
+import type { TKey } from "../../lib/i18n";
 
 const FILTERS: (ComplaintStatus | "all")[] = ["all", "Pending", "Assigned", "In Progress", "Resolved", "Reopened", "Closed"];
 
@@ -39,6 +41,9 @@ export function MyComplaints() {
         <h1 className="text-3xl font-bold text-navy">{t("mine_title")}</h1>
         <Link to="/report" className="inline-flex h-11 items-center rounded-lg bg-primary px-5 font-semibold text-white hover:bg-primary-dark">{t("nav_report")}</Link>
       </div>
+
+      <FollowupReplies />
+      <UnfinishedReports />
 
       {loading && <Spinner label={t("loading")} />}
       {error && <div className="mt-6"><ErrorNote message={error} onRetry={reload} retryLabel={t("retry")} /></div>}
@@ -88,5 +93,47 @@ export function MyComplaints() {
         </>
       )}
     </div>
+  );
+}
+
+/** Extension 05: drafts saved from the chat, to continue or throw away. */
+function UnfinishedReports() {
+  const { t } = useI18n();
+  const drafts = useLoad(() => api.drafts());
+  const [busy, setBusy] = useState<string | null>(null);
+  const open = (drafts.data ?? []).filter((d) => d.status === "draft");
+  if (!open.length) return null;
+  const label = (field: string) => t(`f_${field === "category_code" ? "category" : field}` as TKey) || field;
+  async function discard(id: string) {
+    setBusy(id);
+    try { await api.discardDraft(id); drafts.reload(); } finally { setBusy(null); }
+  }
+  return (
+    <section className="mt-6 rounded-[var(--radius-panel)] border border-line bg-white" aria-labelledby="drafts-title">
+      <h2 id="drafts-title" className="flex items-center gap-2 border-b border-line px-5 py-3 text-lg font-semibold text-navy">
+        <FileClock className="size-5 text-saffron" aria-hidden />{t("drafts_title")}
+      </h2>
+      <ul className="divide-y divide-line">
+        {open.map((d) => {
+          const p = d.payload as { title?: string | null; messages?: { from: string; text: string }[] };
+          const first = p.messages?.find((m) => m.from === "citizen")?.text;
+          return (
+            <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+              <div className="min-w-0">
+                <p className="truncate font-semibold">{p.title || first || t("drafts_untitled")}</p>
+                <p className="text-sm text-muted">
+                  {t("drafts_saved_at")} {fmtDate(d.updated_at)}
+                  {d.missing_fields.length > 0 && <>, {t("drafts_needed")}: {d.missing_fields.map(label).join(", ")}</>}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <Link to={`/report?draft=${d.id}`} className="inline-flex h-9 items-center rounded-lg bg-primary px-3 text-sm font-semibold text-white hover:bg-primary-dark">{t("drafts_resume")}</Link>
+                <Button size="sm" variant="ghost" busy={busy === d.id} onClick={() => void discard(d.id)}><Trash2 className="size-4" aria-hidden />{t("drafts_discard")}</Button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

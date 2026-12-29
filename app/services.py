@@ -5,7 +5,8 @@ from app.authorization import authorize, protected
 from app.ai.guard import event, inspect_input, scan
 from app import crud
 from app.database import write_transaction
-from app.models import User, Complaint
+from app.models import User, Complaint, Department
+from app.policy_updates import active_routing
 from app.mappers import to_complaint_response
 from app import policy
 from app.ai.vector_store import calculate_source_hash, prepare_complaint_text
@@ -137,6 +138,11 @@ def register_complaint(
             )
 
         now = datetime.now(timezone.utc)
+        # Extension 01: the ACTIVE policy version decides department, deadline and the
+        # extra questions for new complaints, without a restart.
+        routing = active_routing(db, category.external_category_id, data.location.taluka)
+        department = (db.get(Department, routing["department_id"]) if routing else None) or category.department
+        sla = timedelta(days=routing["sla_days"]) if routing else timedelta(hours=category.sla_hours)
 
         restricted = protected(db, category.id, lock=True) or review or assessment.requires_review
         if restricted:
@@ -150,7 +156,7 @@ def register_complaint(
             citizen_id=user.id,
 
             category=category,
-            department=category.department,
+            department=department,
 
             locality=data.location.locality,
             taluka=data.location.taluka,
@@ -160,9 +166,9 @@ def register_complaint(
             status="Pending" if restricted else "Assigned",
             created_at=now,
 
-            sla_deadline=now + timedelta(
-                hours=category.sla_hours
-            )
+            sla_deadline=now + sla,
+            policy_version=routing["version"] if routing else None,
+            missing_fields=routing["required_fields"] if routing else [],
         )
 
         crud.add_complaint(db, complaint)
@@ -180,7 +186,7 @@ def register_complaint(
         crud.add_audit(
             db,
             complaint.id,
-            "Restricted review" if restricted else f"Automatically assigned to {category.department.name}",
+            "Restricted review" if restricted else f"Automatically assigned to {department.name}",
             "SYSTEM"
         )
 
@@ -194,6 +200,21 @@ def register_complaint(
             confidence=data.intake_confidence,
             model_sensitive_hint=data.intake_sensitive_hint or restricted
         )
+
+        if routing:
+            crud.add_audit(
+                db, complaint.id,
+                f"Policy {routing['version']}: {'local rule for ' + complaint.taluka if routing['local_rule'] else 'category rule'}, "
+                f"{routing['sla_days']} days" + (f", needs {', '.join(routing['required_fields'])}" if routing["required_fields"] else ""),
+                "SYSTEM:policy",
+            )
+            if routing["require_review"] and decision.queue == "ROUTINE":
+                decision = policy.PolicyDecision(
+                    queue="HUMAN_REVIEW", reason_code="LOCAL_RULE_REQUIRE_REVIEW",
+                    rule_text="Active local rule requires human review for this category and taluka.",
+                    mask_identity=False, external_ai_allowed=False, ai_may_propose_resolution=False,
+                    policy_version=routing["version"])
+                policy.save_decision(db, complaint.id, decision, category.external_category_id)
 
         crud.add_audit(
             db,
@@ -344,6 +365,7 @@ def reopen_complaint(
         )
 
         notify_department(db, complaint, "work_order.reopened", "Citizen disputed the resolution")
+        answer_followups(db, complaint.id, "confirm_resolution")
 
         db.flush()
         response = serialize(db, complaint, user)
@@ -381,11 +403,21 @@ def confirm_resolution(
         )
 
         notify_department(db, complaint, "work_order.closed", "Citizen confirmed the resolution")
+        answer_followups(db, complaint.id, "confirm_resolution")
 
         db.flush()
         response = serialize(db, complaint, user)
 
     return response
+
+
+def answer_followups(db: Session, complaint_id: int, reason: str) -> int:
+    """Extension 05: a real reply from the citizen (confirming or disputing a resolution)
+    answers the matching follow-up. Silence never does."""
+    return db.execute(text("""
+        UPDATE citizen_followups SET status = 'answered', updated_at = CURRENT_TIMESTAMP
+        WHERE complaint_id = :c AND reason = :r AND status IN ('waiting', 'reminded', 'escalated_human')
+    """), {"c": complaint_id, "r": reason}).rowcount or 0
 
 
 def notify_department(db: Session, complaint: Complaint, event: str, reason: str):

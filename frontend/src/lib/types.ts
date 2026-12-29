@@ -56,6 +56,10 @@ export interface Complaint {
   resolved_at: string | null;
   escalated_at: string | null;
   resolution_note: string | null;
+  /** Extension 01: the policy version applied and the questions still unanswered. */
+  policy_version?: string | null;
+  missing_fields?: string[];
+  answers?: Record<string, unknown>;
 }
 
 export interface Draft {
@@ -489,4 +493,95 @@ export interface HotspotScan {
   refreshed: number;
   unchanged: number;
   below_threshold: number;
+}
+
+// Extension 05: saved drafts and follow-ups
+export interface SavedDraft {
+  id: string;
+  status: "draft" | "submitted" | "discarded";
+  payload: Record<string, unknown>;
+  missing_fields: string[];
+  complaint_id: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type FollowupReason = "missing_info" | "confirm_resolution";
+export type FollowupStatus = "waiting" | "reminded" | "escalated_human" | "answered";
+
+export interface Followup {
+  id: number;
+  complaint_id: number;
+  reason: FollowupReason;
+  status: FollowupStatus;
+  reminder_count: number;
+  max_reminders: number;
+  urgent: boolean;
+  next_action_at: string;
+  last_notified_at: string | null;
+  created_at: string;
+  updated_at: string;
+  complaint_status?: ComplaintStatus;
+  title?: string;
+  urgency?: number;
+}
+
+export interface FollowupScan {
+  as_of: string;
+  processed: number;
+  reminded: number;
+  flagged_human: number;
+  details: { followup_id: number; complaint_id: number; action: "reminded" | "escalated_human"; reminder_number?: number; urgent?: boolean }[];
+}
+
+// Extension 01: live policy
+export interface PolicyError { file: string; row: number; key: string; code: string; message: string }
+
+export interface PolicyVersionRow {
+  version: string;
+  snapshot_hash: string;
+  is_active: boolean;
+  activated_by: number | null;
+  activated_at: string;
+  summary: { departments?: number; categories?: number; local_rules?: number; fields?: number };
+}
+
+export interface PolicyLogRow {
+  id: number;
+  version: string;
+  outcome: "activated" | "noop_idempotent" | "rejected";
+  actor_id: number | null;
+  errors: PolicyError[];
+  re_evaluated: number;
+  created_at: string;
+}
+
+export interface PolicyActivation {
+  version: string;
+  status: "activated" | "noop_idempotent";
+  re_evaluated: number;
+  work_orders_queued: number;
+  missing_field_cases: number;
+}
+
+export interface PolicyHistoryRow {
+  policy_version: string;
+  previous_dept_id: number | null;
+  new_dept_id: number | null;
+  previous_deadline: string | null;
+  new_deadline: string | null;
+  reason_code: string;
+  missing_fields: string[];
+  created_at: string;
+}
+
+export interface PolicyQuestion {
+  field_id: string;
+  prompt: string;
+  field_type: "text" | "integer" | "boolean" | "enum";
+  constraint_spec: string;
+  choices?: string[];
+  min?: number;
+  max?: number;
+  error?: string | null;
 }

@@ -36,7 +36,7 @@ Citizens land on Report a problem; staff land on the officer workspace at `/staf
 | Screen | API |
 |---|---|
 | Sign in / create account | `POST /auth/login`, `POST /auth/register`, `GET /auth/me` |
-| Report a problem (chat) | `POST /intake/extract` per message, `POST /intake/transcribe` for voice (with the interface language as a hint), `POST /intake/speak` for Listen when the device has no voice, `POST /intake/confirm` on Confirm and submit, `GET /categories`, `GET /departments` |
+| Report a problem (chat) | `POST /intake/extract` per message, `POST /intake/transcribe` for voice (with the interface language as a hint), `POST /intake/speak` for Listen when the device has no voice, `POST/PATCH /drafts` (autosave), `POST /drafts/{id}/submit` with an `Idempotency-Key` on Confirm and submit (kept on the device and retried while offline), `GET /categories`, `GET /departments` |
 | My complaints, detail | `GET /complaints`, `GET /complaints/{id}`, `POST /complaints/{id}/confirm-resolution`, `POST /complaints/{id}/reopen` |
 | Overview, Grievances | `GET /complaints` (paged), `GET /review-queue`, `GET /sla/alerts`, `GET /agent-runs` |
 | Case analysis | `GET /complaints/{id}`, `GET /complaints/{id}/analysis`, `GET /complaints/{id}/audit-logs`, `PATCH /complaints/{id}/status` |
@@ -46,12 +46,15 @@ Citizens land on Report a problem; staff land on the officer workspace at `/staf
 | Agent runs | `GET /agent-runs`, `POST /agent-runs/process`; Langfuse links come from `result.trace.url` |
 | Notifications & actions | `GET /outbox/notifications`, `GET /outbox/webhooks` |
 | Repair evidence (case view), Evidence review | `POST/GET /complaints/{id}/evidence`, `GET /evidence/{id}/image` (fetched with the token), `POST /complaints/{id}/evidence/assess`, `GET /evidence-reviews`, `POST /evidence-reviews/{id}/decision` |
+| My complaints: unfinished reports, replies; complaint page: extra questions | `GET /drafts`, `POST /drafts/{id}/discard`, `GET /followups/mine`, `POST /followups/{id}/answered`, `GET /complaints/{id}/questions`, `PATCH /complaints/{id}/answers` |
+| Silent citizens (officers and admins), case view "Waiting for the citizen" | `GET/POST /followups`, `POST /followups/scan` (admin, simulated clock) |
+| Live policy (admin), case view "Policy and extra questions" | `GET /policy/active`, `GET /policy/versions`, `POST /policy/versions/{V}/validate`, `POST /policy/versions/{V}/activate`, `GET /complaints/{id}/policy-history` |
 | Recurring hotspots (officers and admins), case-view note | `GET /hotspots`, `GET /complaints/{id}/hotspot`, `POST /hotspots/scan` (admin), `GET /hotspots/inspections`, `POST /hotspots/inspections/{id}/decision` |
 | Security events | `GET /security/events` |
 
 ## How the chat works
 
-Each citizen message is sent, together with the earlier ones, to `/intake/extract`. The "What SARA understood" panel shows the draft the API returns. SARA then asks only for what is still missing: category and urgency as buttons, place, taluka and PIN code as typed answers. Those answers are used exactly as typed, and the PIN code can be skipped. Nothing is submitted until the citizen presses **Confirm and submit**, which calls `/intake/confirm` with the preview's `report_id`. Voice recordings are turned into text by the API and placed in the input box for the citizen to check; they are never sent on their own. The chosen interface language goes along as a hint (Hindi and Marathi also hint English, since speakers often mix). Every SARA message has a **Listen** button: it uses the device's own voice for that language when there is one (free, offline), otherwise the API's `/intake/speak`, and says plainly when neither is available.
+Each citizen message is sent, together with the earlier ones, to `/intake/extract`. The "What SARA understood" panel shows the draft the API returns. SARA then asks only for what is still missing: category and urgency as buttons, place, taluka and PIN code as typed answers. Those answers are used exactly as typed, and the PIN code can be skipped. The conversation is autosaved as a draft (resume it from My complaints). Nothing is submitted until the citizen presses **Confirm and submit**, which sends the draft (carrying the preview's `report_id`) with a fixed `Idempotency-Key`; without a connection it waits on the device and is retried on reconnect, always giving one complaint ([EXTENSION_05.md](../EXTENSION_05.md)). Voice recordings are turned into text by the API and placed in the input box for the citizen to check; they are never sent on their own. The chosen interface language goes along as a hint (Hindi and Marathi also hint English, since speakers often mix). Every SARA message has a **Listen** button: it uses the device's own voice for that language when there is one (free, offline), otherwise the API's `/intake/speak`, and says plainly when neither is available.
 
 Without an OpenAI key the API still returns a conservative offline draft, so the whole flow works; the citizen fills more fields by hand.
 

@@ -4,6 +4,7 @@ import { Languages, Menu, X } from "lucide-react";
 import { useAuth, isStaff } from "../lib/auth";
 import { LANGS, useI18n, type Lang } from "../lib/i18n";
 import { Logo } from "./Logo";
+import { PendingBanner } from "./CitizenExtras";
 
 export function LanguagePicker({ compact = false }: { compact?: boolean }) {
   const { lang, setLang, t } = useI18n();
@@ -75,6 +76,7 @@ export function CitizenLayout() {
           </nav>
         )}
       </header>
+      <PendingBanner />
       <main id="main" className="flex-1">
         <Outlet />
       </main>

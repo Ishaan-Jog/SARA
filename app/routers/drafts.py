@@ -11,8 +11,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.authorization import authorize
 from app.database import DatabaseSession, write_transaction
+from app import crud, services
 from app.followups import (
+    citizen_followups,
     create_followup,
+    discard_draft,
+    list_followups,
     get_draft,
     list_drafts,
     mark_followups_answered,
@@ -89,6 +93,15 @@ def patch_draft_endpoint(draft_id: uuid.UUID, data: DraftPatchRequest, db: Datab
     return draft
 
 
+@router.post("/drafts/{draft_id}/discard")
+def discard_draft_endpoint(draft_id: uuid.UUID, db: DatabaseSession, user: CurrentUser):
+    authorize(db, user, "register")
+    with write_transaction(db):
+        if not discard_draft(db, user, draft_id):
+            raise HTTPException(status_code=404, detail="Editable draft not found")
+    return {"id": str(draft_id), "status": "discarded"}
+
+
 @router.post("/drafts/{draft_id}/submit", response_model=ComplaintResponse)
 def submit_draft_endpoint(
     draft_id: uuid.UUID,
@@ -114,6 +127,10 @@ def submit_draft_endpoint(
 def create_followup_endpoint(data: FollowupCreateRequest, db: DatabaseSession, user: CurrentUser):
     authorize(db, user, "status")
     with write_transaction(db):
+        services.find_complaint(db, data.complaint_id, user)  # officers only for their own department
+        crud.add_audit(db, data.complaint_id, f"Waiting for the citizen ({data.reason.replace('_', ' ')}); "
+                       f"reminder after {data.wait_hours} h" + (", urgent" if data.urgent else ""),
+                       services.actor_name(user))
         return create_followup(
             db,
             complaint_id=data.complaint_id,
@@ -125,22 +142,21 @@ def create_followup_endpoint(data: FollowupCreateRequest, db: DatabaseSession, u
 
 
 @router.get("/followups")
-def list_followups_endpoint(db: DatabaseSession, user: CurrentUser):
+def list_followups_endpoint(db: DatabaseSession, user: CurrentUser, complaint_id: int | None = None):
     authorize(db, user, "status")
-    from sqlalchemy import text
-    rows = db.execute(
-        text(
-            """
-            SELECT id, complaint_id, reason, status, reminder_count, max_reminders,
-                   urgent, next_action_at, last_notified_at, created_at, updated_at
-            FROM citizen_followups
-            ORDER BY CASE status WHEN 'escalated_human' THEN 0 WHEN 'reminded' THEN 1 WHEN 'waiting' THEN 2 ELSE 3 END,
-                     next_action_at ASC
-            LIMIT 200
-            """
-        )
-    ).mappings().all()
-    return {"followups": [dict(r) for r in rows]}
+    return {"followups": list_followups(db, user, complaint_id)}
+
+
+@router.get("/followups/mine")
+def my_followups_endpoint(db: DatabaseSession, user: CurrentUser):
+    """Citizen: what SARA is waiting for you to answer."""
+    authorize(db, user, "register")
+    return {"followups": citizen_followups(db, user)}
+
+
+class FollowupReply(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message: str | None = Field(default=None, max_length=1000)
 
 
 @router.post("/followups/{complaint_id}/answered")
@@ -148,10 +164,15 @@ def mark_answered_endpoint(
     db: DatabaseSession,
     user: CurrentUser,
     complaint_id: int = Path(gt=0),
+    data: FollowupReply | None = None,
 ):
     authorize(db, user, "register")
     with write_transaction(db):
+        services.find_complaint(db, complaint_id, user)  # only the citizen who filed it
         updated = mark_followups_answered(db, complaint_id)
+        message = (data.message or "").strip() if data else ""
+        crud.add_audit(db, complaint_id, ("Citizen replied: " + message if message else "Citizen replied")[:500],
+                       services.actor_name(user))
     return {"complaint_id": complaint_id, "closed_followups": updated}
 
 

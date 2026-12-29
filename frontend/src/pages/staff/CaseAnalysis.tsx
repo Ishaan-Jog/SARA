@@ -9,6 +9,7 @@ import { RiskBreakdown, TraceLink, runTone } from "../../components/staff";
 import { TasksPanel } from "../../components/TasksPanel";
 import { EscalationPanel } from "../../components/EscalationPanel";
 import { EvidencePanel } from "../../components/Evidence";
+import { FollowupPanel, PolicyPanel } from "../../components/CaseExtras";
 import { Badge, Button, ErrorNote, QueueBadge, Spinner, StatusBadge, inputClass, useLoad } from "../../components/ui";
 
 const TRANSITIONS: Record<ComplaintStatus, ComplaintStatus[]> = {
@@ -75,6 +76,8 @@ function CaseView({ complaint: c, analysis: a, audit, onChange }: { complaint: C
             </dl>
           </section>
           <StatusActions complaint={c} onChange={onChange} />
+          <PolicyPanel complaint={c} />
+          <FollowupPanel complaint={c} />
         </aside>
 
         <ol className="space-y-4" aria-label="How SARA handled this case">

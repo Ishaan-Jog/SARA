@@ -231,7 +231,15 @@ def submit_draft(
         raise ValueError(f"Draft is incomplete. Missing fields: {', '.join(missing)}")
 
     data = to_complaint_create(payload)
-    created = services.register_complaint(db, data, user)  # returns the API response model
+    # A draft built from the chat carries the intake preview it came from, so the
+    # Extension 02 checks (owner-bound preview, 24 h expiry, review flag) still apply.
+    report_id = None
+    if payload.get("report_id"):
+        try:
+            report_id = uuid.UUID(str(payload["report_id"]))
+        except ValueError:
+            raise ValueError("Draft has an invalid report_id")
+    created = services.register_complaint(db, data, user, report_id=report_id)
     complaint = db.get(Complaint, created.id)               # callers need the database record
     link_submission_id(db, complaint.id, key)
     db.execute(
@@ -338,7 +346,9 @@ def scan_silent_followups(
         cid = row["complaint_id"]
         is_urgent = bool(row["urgent"] or (row["urgency"] or 0) >= 4)
 
-        if row["reminder_count"] < row["max_reminders"]:
+        # Urgent cases go to a person after ONE unanswered reminder; others after max_reminders.
+        limit = 1 if is_urgent else row["max_reminders"]
+        if row["reminder_count"] < limit:
             next_count = row["reminder_count"] + 1
             actions.enqueue_notification(
                 db,
@@ -418,3 +428,38 @@ def scan_silent_followups(
         "flagged_human": flagged_human,
         "details": details,
     }
+
+
+def discard_draft(db: Session, user: User, draft_id: uuid.UUID) -> bool:
+    """The citizen no longer wants this draft. Submitted drafts stay as they are."""
+    res = db.execute(text("""
+        UPDATE complaint_drafts SET status = 'discarded', updated_at = CURRENT_TIMESTAMP
+        WHERE id = :id AND citizen_id = :u AND status = 'draft'"""), {"id": str(draft_id), "u": user.id})
+    return bool(res.rowcount)
+
+
+FOLLOWUP_COLUMNS = """f.id, f.complaint_id, f.reason, f.status, f.reminder_count, f.max_reminders, f.urgent,
+    f.next_action_at, f.last_notified_at, f.created_at, f.updated_at"""
+
+
+def list_followups(db: Session, user: User, complaint_id: int | None = None) -> list[dict[str, Any]]:
+    """Staff view. Officers see follow-ups on their own department's complaints; admins see all."""
+    rows = db.execute(text(f"""
+        SELECT {FOLLOWUP_COLUMNS}, c.status AS complaint_status, c.department_id, c.urgency
+        FROM citizen_followups f JOIN complaints c ON c.id = f.complaint_id
+        WHERE (CAST(:cid AS INTEGER) IS NULL OR f.complaint_id = :cid)
+          AND (:admin OR c.department_id = :dept)
+        ORDER BY CASE f.status WHEN 'escalated_human' THEN 0 WHEN 'reminded' THEN 1 WHEN 'waiting' THEN 2 ELSE 3 END,
+                 f.next_action_at ASC
+        LIMIT 200"""), {"cid": complaint_id, "admin": user.role == "admin", "dept": user.department_id}).mappings().all()
+    return [dict(r) for r in rows]
+
+
+def citizen_followups(db: Session, user: User) -> list[dict[str, Any]]:
+    """Questions SARA is still waiting for this citizen to answer."""
+    rows = db.execute(text(f"""
+        SELECT {FOLLOWUP_COLUMNS}, c.title, c.status AS complaint_status
+        FROM citizen_followups f JOIN complaints c ON c.id = f.complaint_id
+        WHERE c.citizen_id = :u AND f.status IN ('waiting', 'reminded', 'escalated_human')
+        ORDER BY f.created_at"""), {"u": user.id}).mappings().all()
+    return [dict(r) for r in rows]
