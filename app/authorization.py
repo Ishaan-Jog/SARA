@@ -21,6 +21,7 @@ ROLES = {
     "security": {"admin"},
     "intake": {"citizen"},
     "assistant": {"citizen"},
+    "policy": {"admin"},
 }
 
 

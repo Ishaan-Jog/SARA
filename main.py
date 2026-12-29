@@ -13,7 +13,17 @@ from sqlalchemy.exc import (
 )
 from app.database import DatabaseSession
 from app.services import ServiceError
-from app.routers import complaints, auth, catalog, intake, assistant, duplicates, sla, orchestration
+from app.routers import (
+    complaints,
+    auth,
+    catalog,
+    intake,
+    assistant,
+    duplicates,
+    sla,
+    orchestration,
+    policy
+)
 from dotenv import load_dotenv
 import os
 
@@ -58,7 +68,7 @@ app.include_router(assistant.router)
 app.include_router(duplicates.router)
 app.include_router(sla.router)
 app.include_router(orchestration.router)
-
+app.include_router(policy.router)
 
 @app.get("/")
 def home():
