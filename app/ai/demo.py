@@ -12,7 +12,7 @@ def main():
                 "gpt-6-luna"
             )
 
-            print("MiniSARA Intelligent Complaint Intake")
+            print("SARA Intelligent Complaint Intake")
             print("-" * 40)
 
             while True:

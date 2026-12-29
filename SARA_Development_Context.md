@@ -1,11 +1,11 @@
-# MiniSARA — Complete Development Context & Technical Roadmap
+# SARA — Complete Development Context & Technical Roadmap
 
-**Project:** MiniSARA (practice implementation of SARA — Smart Agentic Redressal Architecture)  
+**Project:** SARA (Smart Agentic Redressal Architecture)  
 **Team:** THE UNMUTED / HackFusion 4 preparation  
 **Context snapshot:** 29 December 2026  
 **Purpose:** A self-contained reference for future developers and coding assistants. Read this before adding features, changing the database, or generating the next lesson.
 
-> **Status and source of truth:** This is a reconstruction of the MiniSARA learning project from the development conversation, user-reported tests and outputs, the SARA master blueprint, the HackFusion roadmap, and the illustrative datasets. The actual local Python repository was not available for inspection when this document was created. Names and signatures below describe the course baseline; verify against the current source code, database and OpenAPI schema before editing. Do not assume every supplied lesson was implemented verbatim, or that planned features are already working. The checked-in code and migrations take precedence over this context document.
+> **Status and source of truth:** This is a reconstruction of the SARA learning project from the development conversation, user-reported tests and outputs, the SARA master blueprint, the HackFusion roadmap, and the illustrative datasets. The actual local Python repository was not available for inspection when this document was created. Names and signatures below describe the course baseline; verify against the current source code, database and OpenAPI schema before editing. Do not assume every supplied lesson was implemented verbatim, or that planned features are already working. The checked-in code and migrations take precedence over this context document.
 
 ---
 
@@ -13,7 +13,7 @@
 
 SARA is a multilingual, proactive and accountable civic grievance management system. Instead of a conventional complaint portal that only accepts forms and displays status, SARA helps citizens describe a problem naturally, extracts structured information, assigns it to the appropriate department, retrieves prior resolutions, detects reports of the same physical incident, and recommends intervention before a service deadline is breached.
 
-MiniSARA is the smaller, incremental training implementation used to learn the actual technologies before the 36-hour hackathon. It focuses on building a reliable Python backend and integrating AI into deterministic civic workflows. The eventual SARA application adds an integrated citizen-facing experience, officer and supervisor dashboards, controlled agent orchestration and observability.
+The current SARA backend is an incremental training implementation used to learn the actual technologies before the 36-hour hackathon. It focuses on building a reliable Python backend and integrating AI into deterministic civic workflows. The eventual SARA application adds an integrated citizen-facing experience, officer and supervisor dashboards, controlled agent orchestration and observability.
 
 The system is designed around **assistive AI under backend control**, not an unrestricted autonomous chatbot. It cannot physically fix a road or repair a pipeline. It facilitates routing, coordination, evidence retrieval, monitoring and communication; authorized humans remain accountable for actual resolution.
 
@@ -29,7 +29,7 @@ The system is designed around **assistive AI under backend control**, not an unr
 
 ### Six target SARA capabilities
 
-| Capability | Responsibility | MiniSARA status |
+| Capability | Responsibility | SARA status |
 |---|---|---|
 | Conversational Intake Agent | Multilingual extraction, missing fields, follow-up, citizen preview and confirmation | Text extraction and preview developed; unified multi-turn and voice intake planned |
 | Safety & Policy Agent | Category-master rules, sensitivity, identity hiding and action eligibility | Policy filters exist in historical retrieval, matching and risk; centralized sensitive-case handling planned |
@@ -42,7 +42,7 @@ The existing citizen assistant is an additional read-only conversational interfa
 
 ### Important project boundary
 
-The HackFusion sample datasets are illustrative synthetic data, not guaranteed to be the actual competition datasets. Exact problem statement, scoring rubric, permitted technologies, final data schema, policy constraints and pre-written code rules must be checked with the organizers. MiniSARA is preparation; do not assume this practice code can be submitted or copied into the competition repository unless the rules allow it.
+The HackFusion sample datasets are illustrative synthetic data, not guaranteed to be the actual competition datasets. Exact problem statement, scoring rubric, permitted technologies, final data schema, policy constraints and pre-written code rules must be checked with the organizers. SARA is preparation; do not assume this practice code can be submitted or copied into the competition repository unless the rules allow it.
 
 ---
 
@@ -50,7 +50,7 @@ The HackFusion sample datasets are illustrative synthetic data, not guaranteed t
 
 Two learning courses led to the current implementation.
 
-### Backend course (MiniSARA)
+### Backend course (SARA)
 
 | Lesson | Topic and output |
 |---|---|
@@ -96,7 +96,7 @@ Use these distinctions in project reports. A lesson being delivered is not proof
 
 ### 3.1 Current development stack
 
-| Technology | How MiniSARA uses it | Concepts to know |
+| Technology | How SARA uses it | Concepts to know |
 |---|---|---|
 | Python (user environment: 3.13.2 on Windows) | Language for HTTP services, database access, agents, workers and tests | Functions, type hints, modules, classes, dataclasses, exceptions, context managers, datetime, async/await |
 | FastAPI | REST endpoints, automatic OpenAPI/Swagger, dependencies, routing, validation | HTTP methods, JSON, status codes, route parameters, dependencies, middleware |
@@ -135,7 +135,7 @@ For someone familiar with Java/Hibernate/MySQL, SQLAlchemy serves a similar obje
 
 Prerequisites: Python, Git, PostgreSQL server and psql, pgvector built/installed for the actual PostgreSQL version, an IDE, an OpenAI project/API key with usable credits. For future UI work add Node.js and a package manager; for deployment add Docker. Use UTF-8 terminals and files.
 
-Example commands from the MiniSARA root (PowerShell):
+Example commands from the SARA root (PowerShell):
 
 ```powershell
 python -m venv .venv
@@ -159,9 +159,12 @@ OpenAPI JSON: http://127.0.0.1:8000/openapi.json
 Use a local .env file; add .env and .venv to .gitignore. Never include real passwords, tokens, keys or private citizen records in this context file, logs or examples.
 
 ```dotenv
-# Example names/URLs: verify exact variables read by app/database.py and tests.
-DATABASE_URL=postgresql+psycopg://USER:PASSWORD@localhost:5432/mini_sara
-TEST_DATABASE_URL=postgresql+psycopg://USER:PASSWORD@localhost:5432/mini_sara_test
+DB_HOST=localhost
+DB_PORT=5432
+DB_USER=your-user
+DB_PASSWORD=your-password
+DB_NAME=sara
+# Integration tests use a separate sara_test database on the same server.
 
 # Use the existing security settings expected by app/security.py.
 # Configure a strong JWT signing secret and token lifetime.
@@ -182,7 +185,7 @@ The LLM model is configurable rather than hard-coded to a potentially unavailabl
 
 ### 3.5 Database setup and running migrations
 
-- Create a development database named mini_sara and a separate mini_sara_test database.
+- Create a development database named sara and a separate sara_test database.
 - Use a non-superuser application role with appropriate table and sequence permissions. Use an authorized setup account to install pgvector and create/alter schema objects.
 - Run `CREATE EXTENSION IF NOT EXISTS vector;` in **both** databases after installing pgvector on the server.
 - Apply original backend schema and Lesson 6 migrations, then AI migrations in order. Verify role, connection URL and target DB before changing schema.
@@ -267,7 +270,7 @@ Backend is the source of truth. An LLM cannot grant roles, invent departments, c
 The user reorganized the project: routers/ contains router-related files, app/ contains other Python files, and main.py remains at the root. The following is the course layout / expected inventory, not a filesystem audit. Some helpers may have been renamed or locally changed.
 
 ```text
-MiniSARA/
+SARA/
 ├── main.py
 ├── .env                       # local only
 ├── .gitignore
@@ -467,7 +470,7 @@ Important Pydantic contracts in app/ai/schemas.py:
 | Model/type | Meaning |
 |---|---|
 | Language | Full literals english, marathi, hindi, mixed, unknown |
-| CategoryCode | Six current MiniSARA practice category codes |
+| CategoryCode | Six current SARA practice category codes |
 | AISchema | Shared strict/extra-forbidden model behavior as defined in course |
 | ExtractedLocation | Nullable locality, taluka and pincode fields (known vs missing) |
 | ComplaintDraft | Detected language; nullable title/description/category/location/urgency |
@@ -571,7 +574,7 @@ The provided files are synthetic demonstrations, not verified municipal records.
 | mock_grievance_history.csv | 800 | Historical text, dates, resolution, feedback and AI/human provenance |
 | HackFusion_Dataset_Guide.pdf | Documentation | Dataset schema, synthetic data constraints and example usage |
 
-The sample spans 16 talukas. IDs such as C003, D002 and GRV-00145 are external dataset strings; MiniSARA's complaints.id and categories.id are integer operational IDs. Do not mistake these ID namespaces.
+The sample spans 16 talukas. IDs such as C003, D002 and GRV-00145 are external dataset strings; SARA's complaints.id and categories.id are integer operational IDs. Do not mistake these ID namespaces.
 
 ### Dataset column dictionary
 
@@ -1009,7 +1012,7 @@ testpaths = tests
 
 This prevents an old test_results.txt with UTF-16 PowerShell encoding from being collected as a doctest/other unintended input. Keep actual tests under tests/.
 
-The course test_env fixture in tests/test_api.py creates an outer transaction on a connection and uses a dependency-overridden session with join_transaction_mode="create_savepoint". Each test rolls back the enclosing transaction. It returns (TestClient, connection). Test staff fixtures include test_admin, test_water and test_electrical; passwords remain in the test setup, not this context file. register_citizen(client, username), login(client, username) and submit_complaint(client, headers) are course helpers. Use separate mini_sara_test database. Seed test records within the fixture, not through production session factories. Never call an external paid API in unit tests; use Mock/SimpleNamespace or explicit test doubles and sample vectors. If a fixture fails to rollback, check query/connection scope before wiping or reseeding.
+The course test_env fixture in tests/test_api.py creates an outer transaction on a connection and uses a dependency-overridden session with join_transaction_mode="create_savepoint". Each test rolls back the enclosing transaction. It returns (TestClient, connection). Test staff fixtures include test_admin, test_water and test_electrical; passwords remain in the test setup, not this context file. register_citizen(client, username), login(client, username) and submit_complaint(client, headers) are course helpers. Use separate sara_test database. Seed test records within the fixture, not through production session factories. Never call an external paid API in unit tests; use Mock/SimpleNamespace or explicit test doubles and sample vectors. If a fixture fails to rollback, check query/connection scope before wiping or reseeding.
 
 ### Test inventory and acceptance criteria
 
@@ -1103,7 +1106,7 @@ Demonstrate actual traces and audit events for these workflows. Do not claim the
 
 When continuing development with this document:
 
-1. Ask for or inspect the actual MiniSARA repository, especially main.py, app/database.py, app/models.py, app/services.py, app/security.py, schemas, routers, app/ai and sql/. Do not generate a second competing backend.
+1. Ask for or inspect the actual SARA repository, especially main.py, app/database.py, app/models.py, app/services.py, app/security.py, schemas, routers, app/ai and sql/. Do not generate a second competing backend.
 2. Check the Git status/branch, active environment, requirements and database target. Do not read or print real .env secrets.
 3. Compare operational and test schema with the course objects; check applied migrations, especially 006–008.
 4. Run Pytest and record actual results. Verify Swagger routes. Check whether tracing_demo and AI-8 code exist and whether #16 duplicate proposal was reviewed.
@@ -1113,7 +1116,7 @@ When continuing development with this document:
 
 Suggested future-context prompt:
 
-> This Markdown document is the current MiniSARA development context. Follow the existing FastAPI/Pydantic/PostgreSQL/SQLAlchemy/pgvector/OpenAI architecture and user modifications. Inspect the actual files before editing; treat planned features as not implemented until verified. Continue from the latest passing milestone, maintain independent citizen records and strict policy/RBAC, preserve language and urgency conventions, and add deterministic tests for all new behavior. Use only synthetic data for development and keep secrets/PII out of logs.
+> This Markdown document is the current SARA development context. Follow the existing FastAPI/Pydantic/PostgreSQL/SQLAlchemy/pgvector/OpenAI architecture and user modifications. Inspect the actual files before editing; treat planned features as not implemented until verified. Continue from the latest passing milestone, maintain independent citizen records and strict policy/RBAC, preserve language and urgency conventions, and add deterministic tests for all new behavior. Use only synthetic data for development and keep secrets/PII out of logs.
 
 ---
 
@@ -1144,11 +1147,11 @@ These are documentation starting points rather than a claim that a particular pa
 ### Primary project sources used
 
 - SARA.pdf — SARA master blueprint, especially six core capabilities, exact risk formula, planned technology stack, responsibility principles, product interfaces and roadmap.
-- Team Unmuted — HackFusion 4 roadmap.pdf — original hackathon scope, proposed stack, practice build and demonstration plan. Some time-saving proposals are superseded by the stronger MiniSARA practice implementation.
+- Team Unmuted — HackFusion 4 roadmap.pdf — original hackathon scope, proposed stack, practice build and demonstration plan. Some time-saving proposals are superseded by the stronger SARA practice implementation.
 - HackFusion_Dataset_Guide.pdf and the three illustrative CSV files listed in Section 8; dataset counts were checked against the supplied CSVs. Detailed course filter statistics derive from the earlier lesson's sample analysis.
-- MiniSARA backend course Lessons 1–6, SARA Agentic AI course Lessons 1–8 and subsequent conversation about citizen complaint submission and Langfuse.
+- SARA backend course Lessons 1–6, SARA Agentic AI course Lessons 1–8 and subsequent conversation about citizen complaint submission and Langfuse.
 - User-reported Pytest outcomes, PostgreSQL problems and duplicate proposal JSON.
 
-The original SARA blueprint is a design proposal; MiniSARA is a practical learning implementation. Final organizer requirements and the user's live source code must always be verified separately.
+The original SARA blueprint is a design proposal; this repository contains the training implementation. Final organizer requirements and the user's live source code must always be verified separately.
 
 **End of development context.**

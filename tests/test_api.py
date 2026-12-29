@@ -45,7 +45,7 @@ def test_env():
         )
 
     test_engine = create_engine(
-        engine.url.set(database="mini_sara_test")
+        engine.url.set(database="sara_test")
     )
 
     with test_engine.connect() as connection:

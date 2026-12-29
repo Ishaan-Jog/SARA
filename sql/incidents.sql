@@ -128,7 +128,7 @@ ON duplicate_proposals(status);
 
 
 -- 4. Practice category mapping.
--- Converts existing MiniSARA codes into the
+-- Converts existing SARA codes into the
 -- illustrative HackFusion Category Master IDs.
 
 CREATE OR REPLACE VIEW duplicate_category_policy AS

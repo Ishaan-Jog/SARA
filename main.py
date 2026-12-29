@@ -16,7 +16,7 @@ load_dotenv()
 VERSION = os.environ["VERSION"]
 
 app = FastAPI(
-    title="MiniSARA",
+    title="SARA",
     description="Role-based Grievance Management API",
     version=VERSION
 )
@@ -32,7 +32,7 @@ app.include_router(duplicates.router)
 @app.get("/")
 def home():
     return {
-        "message": "Welcome to MiniSARA!"
+        "message": "Welcome to SARA!"
     }
 
 
