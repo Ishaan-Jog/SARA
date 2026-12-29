@@ -36,7 +36,7 @@ Citizens land on Report a problem; staff land on the officer workspace at `/staf
 | Screen | API |
 |---|---|
 | Sign in / create account | `POST /auth/login`, `POST /auth/register`, `GET /auth/me` |
-| Report a problem (chat) | `POST /intake/extract` per message, `POST /intake/transcribe` for voice, `POST /intake/confirm` on Confirm and submit, `GET /categories`, `GET /departments` |
+| Report a problem (chat) | `POST /intake/extract` per message, `POST /intake/transcribe` for voice (with the interface language as a hint), `POST /intake/speak` for Listen when the device has no voice, `POST /intake/confirm` on Confirm and submit, `GET /categories`, `GET /departments` |
 | My complaints, detail | `GET /complaints`, `GET /complaints/{id}`, `POST /complaints/{id}/confirm-resolution`, `POST /complaints/{id}/reopen` |
 | Overview, Grievances | `GET /complaints` (paged), `GET /review-queue`, `GET /sla/alerts`, `GET /agent-runs` |
 | Case analysis | `GET /complaints/{id}`, `GET /complaints/{id}/analysis`, `GET /complaints/{id}/audit-logs`, `PATCH /complaints/{id}/status` |
@@ -49,7 +49,7 @@ Citizens land on Report a problem; staff land on the officer workspace at `/staf
 
 ## How the chat works
 
-Each citizen message is sent, together with the earlier ones, to `/intake/extract`. The "What SARA understood" panel shows the draft the API returns. SARA then asks only for what is still missing: category and urgency as buttons, place, taluka and PIN code as typed answers. Those answers are used exactly as typed, and the PIN code can be skipped. Nothing is submitted until the citizen presses **Confirm and submit**, which calls `/intake/confirm` with the preview's `report_id`. Voice recordings are turned into text by the API and placed in the input box for the citizen to check; they are never sent on their own.
+Each citizen message is sent, together with the earlier ones, to `/intake/extract`. The "What SARA understood" panel shows the draft the API returns. SARA then asks only for what is still missing: category and urgency as buttons, place, taluka and PIN code as typed answers. Those answers are used exactly as typed, and the PIN code can be skipped. Nothing is submitted until the citizen presses **Confirm and submit**, which calls `/intake/confirm` with the preview's `report_id`. Voice recordings are turned into text by the API and placed in the input box for the citizen to check; they are never sent on their own. The chosen interface language goes along as a hint (Hindi and Marathi also hint English, since speakers often mix). Every SARA message has a **Listen** button: it uses the device's own voice for that language when there is one (free, offline), otherwise the API's `/intake/speak`, and says plainly when neither is available.
 
 Without an OpenAI key the API still returns a conservative offline draft, so the whole flow works; the citizen fills more fields by hand.
 

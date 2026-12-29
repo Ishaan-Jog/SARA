@@ -148,6 +148,9 @@ const en = {
 
   skip_pin: "I don't know the PIN code",
   f_status: "Status",
+  listen: "Listen",
+  listen_stop: "Stop",
+  listen_unavailable: "Reading aloud is not available for this language on this device.",
   loading: "Loading…",
   retry: "Try again",
   error_generic: "Something went wrong.",
@@ -294,6 +297,9 @@ const hi: Dict = {
 
   skip_pin: "मुझे पिन कोड नहीं पता",
   f_status: "स्थिति",
+  listen: "सुनें",
+  listen_stop: "रोकें",
+  listen_unavailable: "इस डिवाइस पर इस भाषा में पढ़कर सुनाना उपलब्ध नहीं है।",
   loading: "लोड हो रहा है…",
   retry: "फिर कोशिश करें",
   error_generic: "कुछ गड़बड़ हो गई।",
@@ -438,6 +444,9 @@ const mr: Dict = {
 
   skip_pin: "मला पिन कोड माहीत नाही",
   f_status: "स्थिती",
+  listen: "ऐका",
+  listen_stop: "थांबवा",
+  listen_unavailable: "या उपकरणावर या भाषेत वाचून दाखवणे उपलब्ध नाही.",
   loading: "लोड होत आहे…",
   retry: "पुन्हा प्रयत्न करा",
   error_generic: "काहीतरी चुकले.",

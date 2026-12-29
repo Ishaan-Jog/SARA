@@ -23,7 +23,8 @@ Design: colours, type and tone from the master prompt (navy `#172B4D`, primary `
 | `POST /auth/login` | anyone | `{username, password}` → `{access_token, token_type}` |
 | `GET /auth/me` | signed in | → `{id, username, role, department_id}` |
 | `GET /categories`, `GET /departments` | signed in | → `[{id, code, name, department_id, sla_hours}]`, `[{id, name, sla_hours}]` |
-| `POST /intake/transcribe` | citizen | multipart field `audio` (webm/mp4/m4a/mp3/wav, ≤10 MB) → `{text, languages}`. 422 = unusable audio, 503 = voice unavailable (fall back to typing) |
+| `POST /intake/speak` | citizen | `{text ≤600, language: en\|hi\|mr}` → MP3 of one of SARA's messages. Fallback only when the browser has no voice for the language; 503 without a key |
+| `POST /intake/transcribe` | citizen | multipart field `audio` plus optional `language` (`en`/`hi`/`mr`, the interface language as a hint) (webm/mp4/m4a/mp3/wav, ≤10 MB) → `{text, languages}`. 422 = unusable audio, 503 = voice unavailable (fall back to typing) |
 | `POST /intake/extract` | citizen | `{text}` (≤3000 chars) → `ComplaintPreview` + `report_id` (UUID) + `requires_review`. Saves a protected draft only; no complaint yet |
 | `POST /intake/confirm` | citizen (owner of the report) | `{report_id, confirmed: true, payload: ComplaintCreate}` → `Complaint` (201). Same report again returns the same complaint; expires after 24 h (409) |
 | `POST /complaints` | citizen | `ComplaintCreate` → `Complaint` (201). Manual path only: the chat flow uses `/intake/confirm` |

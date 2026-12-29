@@ -15,7 +15,7 @@ export function VoiceRecorder({ onText, onNotice, disabled }: {
   onNotice: (message: string | null, tone?: "info" | "error") => void;
   disabled?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [state, setState] = useState<State>("idle");
   const [seconds, setSeconds] = useState(0);
   const recorder = useRef<MediaRecorder | null>(null);
@@ -66,7 +66,7 @@ export function VoiceRecorder({ onText, onNotice, disabled }: {
     setState("working");
     onNotice(t("voice_working"), "info");
     try {
-      const { text } = await api.transcribe(blob);
+      const { text } = await api.transcribe(blob, lang); // the chosen language is a hint
       if (text.trim()) {
         onText(text.trim());
         onNotice(t("voice_ready"), "info");

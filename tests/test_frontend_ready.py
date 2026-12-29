@@ -116,3 +116,72 @@ def test_transcribe_endpoint_permissions_and_errors(test_env, monkeypatch):
     monkeypatch.setattr("app.routers.intake.create_client", no_key)
     down = client.post("/intake/transcribe", headers=citizen, files=audio)
     assert down.status_code == 503 and "type" in down.json()["detail"]
+
+
+# ------------------------------------------------------------------ language hint + read aloud
+
+from app.ai.speech import synthesize  # noqa: E402
+from app.ai.transcription import language_options  # noqa: E402
+
+
+def test_language_hint_matches_the_model_family():
+    assert language_options("gpt-transcribe", "mr") == {"languages": ["mr", "en"]}
+    assert language_options("gpt-transcribe", "hi") == {"languages": ["hi", "en"]}
+    assert language_options("gpt-transcribe", "en") == {"languages": ["en"]}
+    assert language_options("whisper-1", "mr") == {"language": "mr"}
+    assert language_options("gpt-transcribe", None) == {}
+    assert language_options("gpt-transcribe", "fr") == {}
+
+
+def test_transcribe_endpoint_passes_the_language_hint(test_env, monkeypatch):
+    client, _ = test_env
+    fake = fake_openai(text="बस स्थानकाजवळ पाईपलाईन फुटली आहे")
+    use_openai(monkeypatch, fake)
+    citizen = register_citizen(client, "voice_hint")
+    response = client.post("/intake/transcribe", headers=citizen, data={"language": "mr"},
+                           files={"audio": ("blob", FAKE_WEBM, "audio/webm")})
+    assert response.status_code == 200, response.text
+    assert fake.kwargs["languages"] == ["mr", "en"]
+    bad = client.post("/intake/transcribe", headers=citizen, data={"language": "fr"},
+                      files={"audio": ("blob", FAKE_WEBM, "audio/webm")})
+    assert bad.status_code == 422
+
+
+def fake_speech():
+    client = Mock()
+
+    def create(**kwargs):
+        client.kwargs = kwargs
+        return SimpleNamespace(read=lambda: b"ID3fake-mp3")
+
+    client.audio.speech.create.side_effect = create
+    return client
+
+
+def test_synthesize_asks_for_the_language_and_limits_length():
+    client = fake_speech()
+    assert synthesize("यह किस तालुका में है?", language="hi", client=client, model="m", voice="coral") == b"ID3fake-mp3"
+    assert "Hindi" in client.kwargs["instructions"] and client.kwargs["response_format"] == "mp3"
+    with pytest.raises(ValueError):
+        synthesize("x" * 601, language="hi", client=client, model="m", voice="coral")
+    with pytest.raises(ValueError):
+        synthesize("   ", language="hi", client=client, model="m", voice="coral")
+
+
+def test_speak_endpoint(test_env, monkeypatch):
+    client, _ = test_env
+    use_openai(monkeypatch, fake_speech())
+    citizen = register_citizen(client, "voice_speak")
+    ok = client.post("/intake/speak", headers=citizen, json={"text": "ही समस्या किती तातडीची आहे?", "language": "mr"})
+    assert ok.status_code == 200 and ok.headers["content-type"] == "audio/mpeg" and ok.content == b"ID3fake-mp3"
+    assert client.post("/intake/speak", json={"text": "hi", "language": "mr"}).status_code == 401
+    assert client.post("/intake/speak", headers=login(client, "test_admin"), json={"text": "hi"}).status_code == 403
+    assert client.post("/intake/speak", headers=citizen, json={"text": "x" * 601}).status_code == 422
+
+    @contextmanager
+    def no_key():
+        raise LLMError("OPENAI_API_KEY is not configured")
+        yield  # pragma: no cover
+
+    monkeypatch.setattr("app.routers.intake.create_client", no_key)
+    assert client.post("/intake/speak", headers=citizen, json={"text": "hello"}).status_code == 503

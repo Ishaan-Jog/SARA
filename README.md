@@ -206,7 +206,7 @@ npm install
 npm run dev
 ~~~
 
-Or, without Node: `docker compose --env-file .env.docker --profile web up -d web`. Open http://localhost:5173. Staff accounts come from `python -m app.create_staff`; citizens register in the app.
+Or, without Node: `docker compose --env-file .env.docker --profile web up -d web`. Open http://localhost:5173. Staff accounts come from `python -m app.create_staff`; citizens register in the app. Voice works both ways: the mic sends the chosen language as a hint, and a Listen button reads SARA's messages aloud (device voice first, then `POST /intake/speak`, which needs OPENAI_API_KEY).
 
 The built-in `/demo` page still supports citizen preview and confirmation plus admin security events. The frontend follows [FRONTEND_BRIEF.md](FRONTEND_BRIEF.md). It lists the real endpoints, roles, response shapes and what not to build. The API accepts browser calls from the Vite dev server (`http://localhost:5173`). Set FRONTEND_ORIGINS in .env.docker for any other address. Voice input uses `POST /intake/transcribe` with multipart field `audio` (up to 10 MiB). It requires `OPENAI_API_KEY` and uses `OPENAI_TRANSCRIBE_MODEL`. Let the citizen edit the returned text before `POST /intake/extract`. Submit `report_id`, `confirmed: true` and the completed `payload` to `POST /intake/confirm`. Reuse the report ID for retries.
 

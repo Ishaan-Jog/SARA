@@ -8,11 +8,13 @@ model's code through categories.external_category_id.
 
 import os
 import re
+from typing import Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.responses import Response
 from openai import OpenAIError
-from pydantic import BaseModel, ConfigDict, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from sqlalchemy import select, text
 
 from app import services
@@ -21,6 +23,7 @@ from app.ai.guard import inspect_input, event, CONTACT
 from app.ai.intake import build_preview, load_intake_categories
 from app.ai.llm import create_client, LLMError
 from app.ai.schemas import ComplaintDraft, ComplaintPreview, IntakeRequest
+from app.ai.speech import MAX_SPEECH_CHARS, speech_model, speech_voice, synthesize
 from app.ai.transcription import MAX_AUDIO_BYTES, AudioRejected, transcribe_audio, transcribe_model
 from app.authorization import authorize, protected
 from app.database import DatabaseSession, write_transaction
@@ -181,7 +184,8 @@ class TranscriptionResponse(BaseModel):
 def transcribe(
     user: CurrentUser,
     db: DatabaseSession,
-    audio: UploadFile = File(..., description="Browser recording: webm, mp4, m4a, mp3 or wav, up to 10 MB")
+    audio: UploadFile = File(..., description="Browser recording: webm, mp4, m4a, mp3 or wav, up to 10 MB"),
+    language: Literal["en", "hi", "mr"] | None = Form(None, description="Interface language, used as a hint")
 ):
     """Voice to text only. Nothing is stored and nothing is submitted: show the
     text to the citizen to edit, then send it to POST /intake/extract (which
@@ -197,7 +201,8 @@ def transcribe(
                 filename=audio.filename,
                 content_type=audio.content_type,
                 client=client,
-                model=transcribe_model()
+                model=transcribe_model(),
+                language=language
             )
 
     except AudioRejected as exc:
@@ -208,4 +213,30 @@ def transcribe(
             status_code=503,
             detail="Voice input is temporarily unavailable. Please type your complaint."
         ) from exc
+
+
+class SpeechRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=MAX_SPEECH_CHARS)
+    language: Literal["en", "hi", "mr"] = "en"
+
+
+@router.post(
+    "/speak",
+    response_class=Response,
+    responses={200: {"content": {"audio/mpeg": {}}, "description": "MP3 audio"}}
+)
+def speak(data: SpeechRequest, user: CurrentUser, db: DatabaseSession):
+    """Read one of SARA's short messages aloud. Used only when the browser has
+    no voice for the language. Nothing is stored."""
+    authorize(db, user, "intake")
+    try:
+        with create_client() as client:
+            audio = synthesize(data.text, language=data.language, client=client,
+                               model=speech_model(), voice=speech_voice())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except LLMError as exc:
+        raise HTTPException(status_code=503, detail="Reading aloud is not available right now.") from exc
+    return Response(content=audio, media_type="audio/mpeg")
 

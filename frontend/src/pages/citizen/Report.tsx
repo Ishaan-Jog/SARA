@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Check, Copy, Pencil, RotateCcw, Send, ShieldCheck, Sparkles } from "lucide-react";
 import { api } from "../../lib/api";
-import { useI18n, type TKey } from "../../lib/i18n";
+import { useI18n, type Lang, type TKey } from "../../lib/i18n";
+import { ListenButton } from "../../components/ListenButton";
 import { fmtDate } from "../../lib/format";
 import type { Category, Complaint, ComplaintCreate, Department, Preview } from "../../lib/types";
 import { VoiceRecorder } from "../../components/VoiceRecorder";
 import { Button, ErrorNote, Field, StatusBadge, inputClass, useLoad } from "../../components/ui";
 
-type Msg = { id: number; from: "sara" | "citizen"; text: string; at: Date };
+type Msg = { id: number; from: "sara" | "citizen"; text: string; at: Date; lang: Lang };
 type FieldKey = "category_code" | "locality" | "taluka" | "pincode" | "urgency" | "title" | "description";
 
 /** Values the citizen gave in answer to a direct question. They win over the AI draft. */
@@ -21,9 +22,9 @@ const ASK: Record<FieldKey, TKey> = {
 };
 
 export function Report() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const catalog = useLoad(() => Promise.all([api.categories(), api.departments()]));
-  const [messages, setMessages] = useState<Msg[]>(() => [{ id: 0, from: "sara", text: t("chat_greeting"), at: new Date() }]);
+  const [messages, setMessages] = useState<Msg[]>(() => [{ id: 0, from: "sara", text: t("chat_greeting"), at: new Date(), lang }]);
   const [input, setInput] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [answers, setAnswers] = useState<Answers>({});
@@ -45,7 +46,7 @@ export function Report() {
   }, [categories]);
 
   const say = (from: Msg["from"], text: string) =>
-    setMessages((m) => [...m, { id: nextId.current++, from, text, at: new Date() }]);
+    setMessages((m) => [...m, { id: nextId.current++, from, text, at: new Date(), lang }]);
 
   useEffect(() => {
     // Newer browsers return a Promise from scrollIntoView; an effect must return nothing.
@@ -169,7 +170,7 @@ export function Report() {
   }
 
   function reset() {
-    setMessages([{ id: nextId.current++, from: "sara", text: t("chat_greeting"), at: new Date() }]);
+    setMessages([{ id: nextId.current++, from: "sara", text: t("chat_greeting"), at: new Date(), lang }]);
     setPreview(null);
     setAnswers({});
     setSkipped(new Set());
@@ -203,9 +204,10 @@ export function Report() {
                   <div className={`rounded-2xl px-4 py-2.5 text-[1.05rem] ${m.from === "citizen" ? "rounded-br-sm bg-primary text-white" : "rounded-bl-sm bg-sky text-ink"}`}>
                     {m.text}
                   </div>
-                  <p className={`mt-1 text-xs text-muted ${m.from === "citizen" ? "text-right" : ""}`}>
-                    {m.from === "sara" ? "SARA, " : ""}{m.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                  </p>
+                  <div className={`mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted ${m.from === "citizen" ? "justify-end" : ""}`}>
+                    <span className="whitespace-nowrap">{m.from === "sara" ? "SARA, " : ""}{m.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                    {m.from === "sara" && <ListenButton text={m.text} lang={m.lang} />}
+                  </div>
                 </div>
               </li>
             ))}
