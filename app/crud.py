@@ -5,6 +5,7 @@ from app.models import (
     User, Department, Category,
     Complaint, AuditLog
 )
+from app.authorization import unrestricted_complaint
 
 
 def get_user_by_username(db: Session, username: str):
@@ -27,8 +28,11 @@ def get_categories(db: Session):
 
 
 def get_category_by_code(db: Session, code: str):
-    stmt = select(Category).where(
-        Category.code == code
+    stmt = (
+        select(Category)
+        .where(Category.code == code)
+        .with_for_update(read=True)
+        .execution_options(populate_existing=True)
     )
     return db.scalars(stmt).one_or_none()
 
@@ -58,11 +62,12 @@ def visibility_filter(user: User):
     if user.role == "officer":
         conditions = [
             Complaint.department_id == user.department_id,
-            Complaint.citizen_id.is_not(None)
+            Complaint.citizen_id.is_not(None),
         ]
 
         # Restricted (sensitive / identity-hidden) cases: cleared officers only.
         if not user.restricted_clearance:
+            conditions.append(unrestricted_complaint())
             conditions.append(~restricted_complaint())
 
         return and_(*conditions)

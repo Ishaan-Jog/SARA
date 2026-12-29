@@ -8,6 +8,7 @@ from openai import (
 )
 from pydantic import ValidationError
 from app import observability
+from app.ai.guard import scan, safe_output, public_terms
 from app.ai.llm import LLMError
 from app.ai.prompts import (
     COMPLAINT_EXTRACTION_PROMPT,
@@ -38,13 +39,16 @@ def extract_complaint(
                "catalog_size": len(categories) if categories else 6},
     ) as (generation, _info):
         draft, usage = _extract(text, client, model, categories)
+        loc = draft["location"] if isinstance(draft, dict) else draft.location
+        get = (lambda k: draft.get(k)) if isinstance(draft, dict) else (lambda k: getattr(draft, k, None))
+        get_loc = (lambda k: loc.get(k)) if isinstance(loc, dict) else (lambda k: getattr(loc, k, None))
         observability.record(generation, usage_details=usage, output={
-            "language": draft.language,
-            "category_code": draft.category_code,
-            "urgency": draft.urgency,
-            "has_title": draft.title is not None,
-            "has_location": bool(draft.location.locality and draft.location.taluka),
-            "has_pincode": draft.location.pincode is not None,
+            "language": get("language"),
+            "category_code": get("category_code"),
+            "urgency": get("urgency"),
+            "has_title": get("title") is not None,
+            "has_location": bool(get_loc("locality") and get_loc("taluka")),
+            "has_pincode": get_loc("pincode") is not None,
         })
         return draft
 
@@ -65,11 +69,14 @@ def _extract(text, client, model, categories):
     if len(text) > 3000:
         raise ValueError("Complaint text is too long.")
 
+    if scan(text).suspicious:
+        raise LLMError("Use manual intake.")
+
     try:
         response = client.responses.parse(
             model=model,
             instructions=instructions,
-            input=text,
+            input=public_terms(text) or "Unclassified grievance",
             text_format=draft_model,
             reasoning={"effort": "none"},
             max_output_tokens=500,
@@ -120,6 +127,23 @@ def _extract(text, client, model, categories):
         raise LLMError(
             "No structured complaint draft was generated."
         )
+
+    try:
+        draft = draft_model.model_validate(
+            draft.model_dump() if hasattr(draft, "model_dump") else draft
+        )
+    except ValidationError:
+        raise LLMError("Invalid draft") from None
+
+    for value, limit in (
+        (draft.title, 100),
+        (draft.description, 1000),
+        (draft.location.locality, 100),
+        (draft.location.taluka, 100),
+        (draft.location.pincode, 6),
+    ):
+        if value is not None and not safe_output(value, limit):
+            raise LLMError("Draft needs review.")
 
     usage = getattr(response, "usage", None)
     usage_details = {
