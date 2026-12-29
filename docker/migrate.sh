@@ -9,7 +9,7 @@ for db in sara sara_test; do
   for f in /migrations/008_policy_catalog.sql /migrations/009_sla_intelligence.sql \
            /migrations/010_orchestration.sql /bootstrap/security.sql \
            /migrations/011_live_policy_schema.sql /migrations/012_field_evidence.sql \
-           /migrations/012_drafts_and_followups.sql; do
+           /migrations/012_drafts_and_followups.sql /migrations/012_department_tasks.sql; do
     psql -q -U postgres -d "$db" -v ON_ERROR_STOP=1 -f "$f"
   done
   echo "migrated $db"

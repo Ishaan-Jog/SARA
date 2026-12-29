@@ -213,3 +213,17 @@ The built-in `/demo` page still supports citizen preview and confirmation plus a
 ## 8. Field verification (Extension 04)
 
 Officers add before and after photos in the case view (step 6, **Repair evidence**) and press **Check the evidence**. SARA lists what matched, what looks suspicious and what is uncertain; doubtful evidence goes to an admin in **Evidence review**, and the case cannot be marked resolved until a person decides. Details, checks and a demo script: [EXTENSION_04.md](EXTENSION_04.md). Existing databases need `docker compose --env-file .env.docker exec db sh /bootstrap/migrate.sh` once (applies 011 and 012).
+
+## 9. Seeing your changes
+
+The API image contains a copy of the code. After `git pull` or any backend edit, rebuild it, or the old code keeps running:
+
+~~~powershell
+docker compose --env-file .env.docker up -d --build --wait
+docker compose --env-file .env.docker exec db sh /bootstrap/migrate.sh
+~~~
+
+To skip rebuilding while you develop, run the API from your folder with automatic reload: `docker compose --env-file .env.docker -f compose.yaml -f compose.dev.yaml up -d --wait`. The frontend dev server (`npm run dev`) reloads by itself; after pulling, also run `npm install` in `frontend/` in case dependencies changed. If a page still looks old, sign out and back in (Ctrl + Shift + R refreshes without cache).
+
+After `catalog_sync`, the practice categories (water_leakage, pothole, …) belong to the official departments, so create officers for the official names shown by `select id, name from departments`, e.g. "Water Supply Department".
+

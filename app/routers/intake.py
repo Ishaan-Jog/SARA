@@ -21,6 +21,7 @@ from app import services
 from app.ai.extraction import extract_complaint
 from app.ai.guard import inspect_input, event, CONTACT
 from app.ai.intake import build_preview, load_intake_categories
+from app.ai.urgency import suggest_urgency
 from app.ai.llm import create_client, LLMError
 from app.ai.schemas import ComplaintDraft, ComplaintPreview, IntakeRequest
 from app.ai.speech import MAX_SPEECH_CHARS, speech_model, speech_voice, synthesize
@@ -37,6 +38,7 @@ router = APIRouter(prefix="/intake", tags=["AI Intake"])
 class SavedPreview(ComplaintPreview):
     report_id: UUID
     requires_review: bool
+    urgency_reasons: list[str] = []
 
 
 class Confirmation(BaseModel):
@@ -146,6 +148,14 @@ def extract(data: IntakeRequest, user: CurrentUser, db: DatabaseSession):
         review = True
     elif protected(db, catalog[draft.category_code].id):
         review = True
+
+    # Urgency from the citizen's full words (never sent to the model) and the
+    # category's official priority; the model's own guess is only a lower bound.
+    default_priority = db.execute(text("""
+        SELECT m.default_priority FROM categories c
+        JOIN demo_categories m ON m.category_id = c.external_category_id
+        WHERE c.code = :code"""), {"code": draft.category_code}).scalar() if draft.category_code else None
+    draft.urgency, urgency_reasons = suggest_urgency(data.text, default_priority=default_priority, model_hint=draft.urgency)
     preview = build_preview(draft)
     report_id = uuid4()
     with write_transaction(db):
@@ -163,7 +173,8 @@ def extract(data: IntakeRequest, user: CurrentUser, db: DatabaseSession):
             ),
         )
     return SavedPreview(
-        **preview.model_dump(), report_id=report_id, requires_review=review
+        **preview.model_dump(), report_id=report_id, requires_review=review,
+        urgency_reasons=urgency_reasons
     )
 
 
