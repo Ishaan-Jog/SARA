@@ -75,3 +75,5 @@ The following is a recommended order based on the observed gaps. The six intende
 ## Latest verification and open work
 
 **2026-12-29** — Added this handoff and [maintenance instructions](AGENTS.md). Checked the three PDFs, source, Docker SQL, CSV counts and generated OpenAPI paths. The preceding Docker setup run passed 95 tests, checked health and test-role isolation, imported 800 mock rows locally and exercised shared bootstrap on a disposable database. No fresh test run for this documentation change. Live cloud provisioning, paid indexing, public traces and complete demo scenarios remain unverified. Start with the catalog and privacy gaps above.
+
+**2026-12-29 (feat/sarang-hackfusion4)** — Added app/ai/policy_gate.py (hard-blocking C010, C017, C018, C026, C030 from auto-closure + confidence threshold gating) and added streetlight and pothole to docker/dev.sql (and live local DB). Verified 95 passed in Docker tests. Next: AI-8 predictive SLA breach alerts.
