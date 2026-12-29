@@ -1,7 +1,9 @@
 import type {
   AgentRun, Analysis, EvidenceBundle, EvidencePhoto, EvidenceReview, AuditLog, Category, Complaint, ComplaintCreate, ComplaintStatus, DecisionResult,
   Department, DuplicateProposal, Incident, NotificationRow, Preview, ProcessResult, ReviewItem,
-  ComplaintTask, SecurityEvent, SlaAlert, SlaAssessment, TaskStatus, Transcription, User, WebhookRow,
+  ComplaintTask,
+  EscalationEvent,
+  EscalationTimeline, SecurityEvent, SlaAlert, SlaAssessment, TaskStatus, Transcription, User, WebhookRow,
 } from "./types";
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") || "http://127.0.0.1:8000";
@@ -188,4 +190,10 @@ export const api = {
     request<ComplaintTask>(`/tasks/${taskId}/status`, { method: "PATCH", json: { status } }),
   transferTask: (taskId: number, to_department_id: number, reason: string) =>
     request<ComplaintTask>(`/tasks/${taskId}/transfer`, { method: "POST", json: { to_department_id, reason } }),
+
+  // extension 07: reopening & escalating missed deadlines
+  escalationTimeline: (complaintId: number) =>
+    request<EscalationTimeline>(`/escalations/${complaintId}/timeline`),
+  sweepEscalations: (payload: { as_of?: string; complaint_id?: number }) =>
+    request<EscalationEvent[]>("/escalations/sweep", { method: "POST", json: payload }),
 };

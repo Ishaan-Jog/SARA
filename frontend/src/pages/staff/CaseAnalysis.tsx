@@ -7,6 +7,7 @@ import { fmtDateTime, humanize, relativeDeadline } from "../../lib/format";
 import type { Analysis, AuditLog, Complaint, ComplaintStatus } from "../../lib/types";
 import { RiskBreakdown, TraceLink, runTone } from "../../components/staff";
 import { TasksPanel } from "../../components/TasksPanel";
+import { EscalationPanel } from "../../components/EscalationPanel";
 import { EvidencePanel } from "../../components/Evidence";
 import { Badge, Button, ErrorNote, QueueBadge, Spinner, StatusBadge, inputClass, useLoad } from "../../components/ui";
 
@@ -156,6 +157,7 @@ function CaseView({ complaint: c, analysis: a, audit, onChange }: { complaint: C
 
           <li>
             <TasksPanel complaintId={c.id} onTaskChange={onChange} />
+            <EscalationPanel complaintId={c.id} onEscalated={onChange} />
           </li>
           <li>
             <AuditTrail ai={a.ai_audit} human={audit} />
