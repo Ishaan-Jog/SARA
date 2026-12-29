@@ -1,6 +1,6 @@
 # SARA frontend brief (for whoever builds the UI, human or AI agent)
 
-This is the trimmed, buildable version of the long "master frontend prompt". Everything below is checked against the backend on `main`. **The backend is the source of truth: do not change backend code, invent endpoints or fake data.** If something you want is not listed here, it does not exist yet. Ask the backend owner rather than mocking it.
+The app built from this brief is in [frontend/](frontend/README.md). This is the trimmed, buildable version of the long "master frontend prompt". Everything below is checked against the backend on `main`. **The backend is the source of truth: do not change backend code, invent endpoints or fake data.** If something you want is not listed here, it does not exist yet. Ask the backend owner rather than mocking it.
 
 Read [AGENTS.md](AGENTS.md) and [CONTEXT.md](CONTEXT.md) first. The full contract is always at `http://127.0.0.1:8000/docs` (Swagger) and `/openapi.json`.
 

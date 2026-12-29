@@ -1,8 +1,8 @@
 # SARA · Smart Agentic Redressal Architecture
 
-Team THE UNMUTED’s HackFusion 4 prototype handles civic grievances through a FastAPI backend, PostgreSQL with pgvector, and a built-in [citizen and security demo](http://127.0.0.1:8000/demo). Citizens review a draft before filing. Staff can review policy decisions, related incidents and SLA alerts. Use synthetic data only.
+Team THE UNMUTED’s HackFusion 4 prototype handles civic grievances through a FastAPI backend, PostgreSQL with pgvector, a React [frontend](frontend/README.md) for citizens and staff, and a built-in [citizen and security demo](http://127.0.0.1:8000/demo). Citizens review a draft before filing. Staff can review policy decisions, related incidents and SLA alerts. Use synthetic data only.
 
-[API docs](http://127.0.0.1:8000/docs) · [Adversarial input demo](EXTENSION_02.md) · [Frontend integration](FRONTEND_BRIEF.md) · [Agent handoff](CONTEXT.md)
+[API docs](http://127.0.0.1:8000/docs) · [Frontend app](frontend/README.md) · [Adversarial input demo](EXTENSION_02.md) · [Frontend integration](FRONTEND_BRIEF.md) · [Agent handoff](CONTEXT.md)
 
 **Returning developers:** If the database predates the current schema, read section 5 before starting the API. Rebuilding an image does not migrate an existing volume.
 
@@ -198,5 +198,15 @@ The background worker sends traces after each pass, so traces from a short one-p
 
 ## 7. Frontend
 
-The built-in `/demo` page supports citizen preview and confirmation plus admin security events. The full frontend is a separate deliverable. Its spec is [FRONTEND_BRIEF.md](FRONTEND_BRIEF.md). It lists the real endpoints, roles, response shapes and what not to build. The API accepts browser calls from the Vite dev server (`http://localhost:5173`). Set FRONTEND_ORIGINS in .env.docker for any other address. Voice input uses `POST /intake/transcribe` with multipart field `audio` (up to 10 MiB). It requires `OPENAI_API_KEY` and uses `OPENAI_TRANSCRIBE_MODEL`. Let the citizen edit the returned text before `POST /intake/extract`. Submit `report_id`, `confirmed: true` and the completed `payload` to `POST /intake/confirm`. Reuse the report ID for retries.
+The browser app lives in [frontend/](frontend/README.md): a citizen portal (chat intake with voice, review and confirm, My complaints, resolve or dispute, in English, हिंदी and मराठी) and an officer workspace (grievances, case analysis, human review, SLA intelligence, duplicate incidents, agent runs with Langfuse links, notifications and security events). Start the API first, then:
+
+~~~powershell
+cd frontend
+npm install
+npm run dev
+~~~
+
+Or, without Node: `docker compose --env-file .env.docker --profile web up -d web`. Open http://localhost:5173. Staff accounts come from `python -m app.create_staff`; citizens register in the app.
+
+The built-in `/demo` page still supports citizen preview and confirmation plus admin security events. The frontend follows [FRONTEND_BRIEF.md](FRONTEND_BRIEF.md). It lists the real endpoints, roles, response shapes and what not to build. The API accepts browser calls from the Vite dev server (`http://localhost:5173`). Set FRONTEND_ORIGINS in .env.docker for any other address. Voice input uses `POST /intake/transcribe` with multipart field `audio` (up to 10 MiB). It requires `OPENAI_API_KEY` and uses `OPENAI_TRANSCRIBE_MODEL`. Let the citizen edit the returned text before `POST /intake/extract`. Submit `report_id`, `confirmed: true` and the completed `payload` to `POST /intake/confirm`. Reuse the report ID for retries.
 

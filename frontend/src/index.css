@@ -1,0 +1,53 @@
+@import "@fontsource/mukta/400.css";
+@import "@fontsource/mukta/500.css";
+@import "@fontsource/mukta/600.css";
+@import "@fontsource/mukta/700.css";
+@import "tailwindcss";
+
+/* SARA tokens: palette from the brief, Mukta for Latin and Devanagari alike. */
+@theme {
+  --font-sans: "Mukta", "Noto Sans Devanagari", system-ui, sans-serif;
+
+  --color-navy: #172B4D;
+  --color-navy-soft: #23395F;
+  --color-primary: #315E91;
+  --color-primary-dark: #264A73;
+  --color-sky: #EAF1F8;
+  --color-page: #F6F8FB;
+  --color-ink: #192A41;
+  --color-muted: #5F6E83;   /* brief's #738196 darkened to pass 4.5:1 on white */
+  --color-line: #DCE3EC;
+  --color-teal: #168B82;
+  --color-teal-soft: #E3F3F1;
+  --color-saffron: #E9A34A;
+  --color-saffron-soft: #FCF1E2;
+  --color-success: #27845B;
+  --color-success-soft: #E5F3EC;
+  --color-warning: #A86F12;  /* text-safe variant of #D69B32 */
+  --color-warning-soft: #FBF1DE;
+  --color-critical: #CF4D4D;
+  --color-critical-dark: #A93636;
+  --color-critical-soft: #FBE9E9;
+
+  --radius-control: 0.5rem;
+  --radius-panel: 0.875rem;
+}
+
+@layer base {
+  html { background: var(--color-page); color: var(--color-ink); }
+  body { font-family: var(--font-sans); font-size: 1.0625rem; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { line-height: 1.2; letter-spacing: -0.01em; text-wrap: balance; }
+  p { text-wrap: pretty; }
+  :focus-visible { outline: 3px solid var(--color-saffron); outline-offset: 2px; border-radius: 4px; }
+  ::selection { background: var(--color-sky); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+}
+
+@keyframes sara-pulse { 0%, 100% { transform: scale(1); opacity: 0.55; } 50% { transform: scale(1.18); opacity: 0.15; } }
+@keyframes sara-dot { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+@keyframes sara-fill { from { background-color: var(--color-saffron-soft); } to { background-color: transparent; } }
+.anim-pulse { animation: sara-pulse 1.6s ease-in-out infinite; }
+.anim-dot { animation: sara-dot 1.2s infinite; }
+.anim-fill { animation: sara-fill 1.6s ease-out; }

@@ -1,0 +1,141 @@
+import type {
+  AgentRun, Analysis, AuditLog, Category, Complaint, ComplaintCreate, ComplaintStatus, DecisionResult,
+  Department, DuplicateProposal, Incident, NotificationRow, Preview, ProcessResult, ReviewItem,
+  SecurityEvent, SlaAlert, SlaAssessment, Transcription, User, WebhookRow,
+} from "./types";
+
+const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") || "http://127.0.0.1:8000";
+const TOKEN_KEY = "sara.token";
+
+/** An API failure with the server's own message (FastAPI `detail`). */
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+let token: string | null = sessionStorage.getItem(TOKEN_KEY);
+let onUnauthorized: () => void = () => {};
+
+export function setToken(value: string | null) {
+  token = value;
+  if (value) sessionStorage.setItem(TOKEN_KEY, value);
+  else sessionStorage.removeItem(TOKEN_KEY);
+}
+export const getToken = () => token;
+export function setUnauthorizedHandler(handler: () => void) {
+  onUnauthorized = handler;
+}
+
+function messageFrom(status: number, body: unknown): string {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) return "Please check the highlighted fields.";
+  if (status === 0) return "Cannot reach SARA. Check that the API is running.";
+  if (status >= 500) return "SARA is having trouble right now. Please try again.";
+  return `Request failed (${status}).`;
+}
+
+async function request<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  let body = init.body;
+  if (init.json !== undefined) {
+    headers.set("Content-Type", "application/json");
+    body = JSON.stringify(init.json);
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${BASE}${path}`, { ...init, headers, body });
+  } catch {
+    throw new ApiError(0, messageFrom(0, null));
+  }
+  const text = await response.text();
+  const data = text ? safeJson(text) : null;
+  if (!response.ok) {
+    if (response.status === 401 && token) {
+      setToken(null);
+      onUnauthorized();
+    }
+    throw new ApiError(response.status, messageFrom(response.status, data));
+  }
+  return data as T;
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { detail: text };
+  }
+}
+
+const q = (params: Record<string, string | number | boolean | undefined | null>) => {
+  const search = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== "") search.set(k, String(v));
+  const s = search.toString();
+  return s ? `?${s}` : "";
+};
+
+export const api = {
+  // auth
+  login: (username: string, password: string) =>
+    request<{ access_token: string }>("/auth/login", { method: "POST", json: { username, password } }),
+  register: (username: string, password: string) =>
+    request<User>("/auth/register", { method: "POST", json: { username, password } }),
+  me: () => request<User>("/auth/me"),
+
+  // catalog
+  categories: () => request<Category[]>("/categories"),
+  departments: () => request<Department[]>("/departments"),
+
+  // intake
+  extract: (text: string) => request<Preview>("/intake/extract", { method: "POST", json: { text } }),
+  confirm: (report_id: string, payload: ComplaintCreate) =>
+    request<Complaint>("/intake/confirm", { method: "POST", json: { report_id, confirmed: true, payload } }),
+  transcribe: (audio: Blob) => {
+    const form = new FormData();
+    const type = audio.type.split(";")[0];
+    const ext = type.includes("mp4") ? "mp4" : type.includes("wav") ? "wav" : "webm";
+    form.append("audio", audio, `recording.${ext}`);
+    return request<Transcription>("/intake/transcribe", { method: "POST", body: form });
+  },
+
+  // complaints
+  complaints: (params: { status?: ComplaintStatus; skip?: number; limit?: number } = {}) =>
+    request<Complaint[]>(`/complaints${q({ limit: 100, ...params })}`),
+  /** Every visible complaint, fetched 100 at a time (the API's page limit). */
+  allComplaints: async (max = 2000) => {
+    const out: Complaint[] = [];
+    for (let skip = 0; skip < max; skip += 100) {
+      const page = await request<Complaint[]>(`/complaints${q({ skip, limit: 100 })}`);
+      out.push(...page);
+      if (page.length < 100) break;
+    }
+    return out;
+  },
+  complaint: (id: number) => request<Complaint>(`/complaints/${id}`),
+  confirmResolution: (id: number) => request<Complaint>(`/complaints/${id}/confirm-resolution`, { method: "POST" }),
+  reopen: (id: number) => request<Complaint>(`/complaints/${id}/reopen`, { method: "POST" }),
+  updateStatus: (id: number, status: ComplaintStatus, resolution_note?: string) =>
+    request<Complaint>(`/complaints/${id}/status`, { method: "PATCH", json: { status, resolution_note: resolution_note || null } }),
+  auditLogs: (id: number) => request<AuditLog[]>(`/complaints/${id}/audit-logs`),
+  analysis: (id: number) => request<Analysis>(`/complaints/${id}/analysis`),
+  escalateOverdue: () => request<unknown>("/complaints/escalate-overdue", { method: "POST" }),
+
+  // staff
+  reviewQueue: (queue: "HUMAN_REVIEW" | "RESTRICTED_REVIEW") => request<ReviewItem[]>(`/review-queue${q({ queue })}`),
+  slaRisks: () => request<SlaAssessment[]>("/sla/risks"),
+  slaScan: () => request<Record<string, unknown>>("/sla/scan", { method: "POST" }),
+  slaAlerts: (active_only = true) => request<SlaAlert[]>(`/sla/alerts${q({ active_only })}`),
+  proposals: () => request<DuplicateProposal[]>("/duplicates/proposals"),
+  propose: (id: number) => request<DuplicateProposal[]>(`/duplicates/${id}/propose`, { method: "POST" }),
+  decide: (proposalId: number, decision: "approve" | "reject", note: string) =>
+    request<DecisionResult>(`/duplicates/proposals/${proposalId}/decision`, { method: "POST", json: { decision, note } }),
+  incident: (id: number) => request<Incident>(`/duplicates/incidents/${id}`),
+  agentRuns: (status?: string) => request<AgentRun[]>(`/agent-runs${q({ status, limit: 100 })}`),
+  processRuns: () => request<ProcessResult>("/agent-runs/process?limit=10", { method: "POST" }),
+  notifications: () => request<NotificationRow[]>("/outbox/notifications"),
+  webhooks: () => request<WebhookRow[]>("/outbox/webhooks"),
+  securityEvents: (severity?: string) => request<SecurityEvent[]>(`/security/events${q({ severity, limit: 100 })}`),
+};
