@@ -131,6 +131,9 @@ BEGIN
             EXECUTE format(
                 'GRANT USAGE, SELECT ON SEQUENCE public.policy_version_log_id_seq, '
                 'public.complaint_policy_history_id_seq TO %I', r);
+            EXECUTE format(
+                'GRANT SELECT, INSERT, UPDATE, DELETE ON public.policy_versions, public.policy_departments, '
+                'public.policy_fields, public.policy_categories, public.policy_local_rules TO %I', r);
         END IF;
     END LOOP;
 END $$;
