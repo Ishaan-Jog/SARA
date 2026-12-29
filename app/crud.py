@@ -1,3 +1,4 @@
+from app.authorization import unrestricted_complaint
 from datetime import datetime
 from sqlalchemy import select, and_, true, false, exists, table, column
 from sqlalchemy.orm import Session, selectinload
@@ -27,9 +28,7 @@ def get_categories(db: Session):
 
 
 def get_category_by_code(db: Session, code: str):
-    stmt = select(Category).where(
-        Category.code == code
-    )
+    stmt = select(Category).where(Category.code == code).with_for_update(read=True).execution_options(populate_existing=True)
     return db.scalars(stmt).one_or_none()
 
 
@@ -61,9 +60,12 @@ def visibility_filter(user: User):
             Complaint.citizen_id.is_not(None)
         ]
 
-        # Restricted (sensitive / identity-hidden) cases: cleared officers only.
+        # Restricted cases are for cleared officers only. Two independent signals:
+        # the policy decision (RESTRICTED_REVIEW) and Extension 02's
+        # complaints.restricted flag / protected category mapping.
         if not user.restricted_clearance:
             conditions.append(~restricted_complaint())
+            conditions.append(unrestricted_complaint())
 
         return and_(*conditions)
 
