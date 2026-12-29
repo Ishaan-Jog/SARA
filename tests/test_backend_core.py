@@ -99,7 +99,7 @@ def test_catalog_sync_policy_and_restricted_visibility(test_env):
     assert again == {"departments": 20, "categories": 30}
 
     citizen = register_citizen(client, "policy_citizen")
-    sensitive = submit(client, citizen, "C010", description="A man follows women near the market every evening.")
+    sensitive = submit(client, citizen, "C017", description="A man follows women near the market every evening.")
     routine = submit(client, citizen, "C003")
     low_conf = submit(client, citizen, "C003", intake_confidence=0.3)
     hinted = submit(client, citizen, "C003", intake_sensitive_hint=True)
@@ -115,7 +115,7 @@ def test_catalog_sync_policy_and_restricted_visibility(test_env):
     assert {sensitive["id"], routine["id"]} <= {r["complaint_id"] for r in queued}
 
     sensitive_dept = fetch(connection, "SELECT responsible_department_id AS d FROM demo_categories "
-                                       "WHERE category_id = 'C010'")[0]["d"]
+                                       "WHERE category_id = 'C017'")[0]["d"]
     make_officer(connection, "plain_officer", sensitive_dept)
     make_officer(connection, "cleared_officer", sensitive_dept, clearance=True)
     plain, cleared, admin = (login(client, u) for u in ("plain_officer", "cleared_officer", "test_admin"))
@@ -184,7 +184,7 @@ def test_restricted_case_never_reaches_external_ai(test_env):
     client, connection = test_env
     seed_official_data(connection)
     citizen = register_citizen(client, "restricted_citizen")
-    complaint = submit(client, citizen, "C010", description="My supervisor harasses me at the ration office daily.")
+    complaint = submit(client, citizen, "C017", description="My supervisor harasses me at the ration office daily.")
 
     def forbidden_embed(_value):
         raise AssertionError("restricted text must never be embedded")

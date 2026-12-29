@@ -16,7 +16,7 @@ from app.catalog_sync import sync_catalog
 from tests.test_api import register_citizen, test_env  # noqa: F401
 from tests.test_backend_core import seed_official_data
 
-OFFICIAL = (("C003", "Water Supply / Pipeline leakage"), ("C010", "Women Safety / Harassment"))
+OFFICIAL = (("C003", "Water Supply / Pipeline leakage"), ("C017", "Women and Child Welfare / Women safety / harassment concern"))
 
 
 def draft_data(code):
@@ -45,7 +45,7 @@ def fake_client(code):
 def test_prompt_lists_the_given_catalog_and_safety_rules():
     prompt = build_extraction_prompt(OFFICIAL)
     assert "C003: Water Supply / Pipeline leakage" in prompt
-    assert "C010: Women Safety / Harassment" in prompt
+    assert "C017: Women and Child Welfare / Women safety / harassment concern" in prompt
     assert "water_leakage" not in prompt
     assert "chai-paani" in prompt and "harassment" in prompt
     assert "Marathi, Hindi, English or a mix" in prompt
@@ -55,22 +55,22 @@ def test_prompt_lists_the_given_catalog_and_safety_rules():
 
 
 def test_catalog_draft_model_accepts_only_catalog_codes():
-    model = draft_model_for(("C003", "C010"))
+    model = draft_model_for(("C003", "C017"))
     assert model.model_validate(draft_data("C003")).category_code == "C003"
     assert model.model_validate(draft_data(None)).category_code is None
     with pytest.raises(ValidationError):
         model.model_validate(draft_data("water_leakage"))
-    assert draft_model_for(("C003", "C010")) is model  # cached
+    assert draft_model_for(("C003", "C017")) is model  # cached
     with pytest.raises(ValueError):
         draft_model_for(())
 
 
 def test_extract_uses_catalog_prompt_and_schema():
-    client = fake_client("C010")
+    client = fake_client("C017")
     draft = extract_complaint("एक माणूस रोज पाठलाग करतो", client, "test-model", categories=list(OFFICIAL))
-    assert draft.category_code == "C010"
-    assert client.kwargs["text_format"] is draft_model_for(("C003", "C010"))
-    assert "C010: Women Safety / Harassment" in client.kwargs["instructions"]
+    assert draft.category_code == "C017"
+    assert client.kwargs["text_format"] is draft_model_for(("C003", "C017"))
+    assert "C017: Women and Child Welfare / Women safety / harassment concern" in client.kwargs["instructions"]
     assert client.kwargs["store"] is False
 
     # Without a catalog the original behaviour is unchanged
@@ -102,7 +102,7 @@ def test_live_catalog_prefers_official_codes(test_env):
     assert ("C003", "Water Supply / Pipeline leakage") in after
 
 
-@pytest.mark.parametrize("code,queue", [("C003", "ROUTINE"), ("C010", "RESTRICTED_REVIEW")])
+@pytest.mark.parametrize("code,queue", [("C003", "ROUTINE"), ("C017", "RESTRICTED_REVIEW")])
 def test_ready_preview_submits_without_catalog_mismatch(test_env, monkeypatch, code, queue):
     client, connection = test_env
     seed_official_data(connection)
