@@ -24,6 +24,7 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_app;
 \i /migrations/012_field_evidence.sql
 \i /migrations/012_drafts_and_followups.sql
 \i /migrations/012_department_tasks.sql
+\i /migrations/013_hotspot_inspections.sql
 
 \connect sara_test
 \i /bootstrap/schema.sql
@@ -40,3 +41,4 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_tester;
 \i /migrations/012_field_evidence.sql
 \i /migrations/012_drafts_and_followups.sql
 \i /migrations/012_department_tasks.sql
+\i /migrations/013_hotspot_inspections.sql

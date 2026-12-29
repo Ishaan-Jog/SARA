@@ -214,6 +214,10 @@ The built-in `/demo` page still supports citizen preview and confirmation plus a
 
 Officers add before and after photos in the case view (step 6, **Repair evidence**) and press **Check the evidence**. SARA lists what matched, what looks suspicious and what is uncertain; doubtful evidence goes to an admin in **Evidence review**, and the case cannot be marked resolved until a person decides. Details, checks and a demo script: [EXTENSION_04.md](EXTENSION_04.md). Existing databases need `docker compose --env-file .env.docker exec db sh /bootstrap/migrate.sh` once (applies 011 and 012).
 
+## 8b. Recurring hotspots (Extension 06)
+
+Staff open **Recurring hotspots** to see places where a problem came back after it was repaired, kept apart from several reports of one incident. Each pattern cites its cases and dates, suggests a possible cause and lists what could make it wrong. An admin turns patterns into inspection proposals (**Propose inspections**), and the responsible department approves or rejects them. Existing databases need `migrate.sh` once (applies 013). Demo data: `docker compose --env-file .env.docker exec api python scripts/hotspot_demo.py`. Details and the demo script: [EXTENSION_06.md](EXTENSION_06.md).
+
 ## 9. Seeing your changes
 
 The API image contains a copy of the code. After `git pull` or any backend edit, rebuild it, or the old code keeps running:
