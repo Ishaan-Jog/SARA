@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Bot, CheckCircle2, Cog, Lock, ShieldAlert, ShieldCheck, User as UserIcon, XCircle } from "lucide-react";
+import { ArrowLeft, Bot, MapPinned, CheckCircle2, Cog, Lock, ShieldAlert, ShieldCheck, User as UserIcon, XCircle } from "lucide-react";
 import { api } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { fmtDateTime, humanize, relativeDeadline } from "../../lib/format";
@@ -57,6 +57,7 @@ function CaseView({ complaint: c, analysis: a, audit, onChange }: { complaint: C
         </div>
       </div>
       <p className="mt-3 rounded-md bg-sky px-3 py-2 text-sm text-primary">{a.labels}</p>
+      <HotspotNote complaintId={c.id} />
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[22rem_1fr]">
         <aside className="space-y-6">
@@ -271,5 +272,24 @@ function StatusActions({ complaint: c, onChange }: { complaint: Complaint; onCha
       )}
       {error && <div className="mt-3"><ErrorNote message={error} /></div>}
     </section>
+  );
+}
+
+/** Extension 06: say so when this case is part of a problem that keeps coming back here. */
+function HotspotNote({ complaintId }: { complaintId: number }) {
+  const found = useLoad(() => api.complaintHotspot(complaintId), [complaintId]);
+  const h = found.data?.hotspot;
+  if (!h || h.classification === "single_incident") return null;
+  const recurring = h.classification === "recurring";
+  return (
+    <p className={`mt-3 flex flex-wrap items-center gap-x-2 rounded-md px-3 py-2 text-sm ${recurring ? "bg-critical-soft text-critical-dark" : "bg-warning-soft text-warning"}`}>
+      <MapPinned className="size-4 shrink-0" aria-hidden />
+      <span>
+        {recurring
+          ? `This place is a recurring hotspot: ${h.incident_count} incidents, ${h.returns_after_repair} after earlier repairs.`
+          : `This problem has repeated here ${h.incident_count} times without a repair in between.`}
+      </span>
+      <Link className="font-semibold underline" to={`/staff/hotspots?taluka=${encodeURIComponent(h.area.taluka)}&locality=${encodeURIComponent(h.area.locality)}`}>See the pattern</Link>
+    </p>
   );
 }

@@ -1,7 +1,7 @@
 import type {
   AgentRun, Analysis, EvidenceBundle, EvidencePhoto, EvidenceReview, AuditLog, Category, Complaint, ComplaintCreate, ComplaintStatus, DecisionResult,
   Department, DuplicateProposal, Incident, NotificationRow, Preview, ProcessResult, ReviewItem,
-  ComplaintTask, SecurityEvent, SlaAlert, SlaAssessment, TaskStatus, Transcription, User, WebhookRow,
+  ComplaintTask, Hotspot, HotspotList, HotspotScan, Inspection, InspectionStatus, SecurityEvent, SlaAlert, SlaAssessment, TaskStatus, Transcription, User, WebhookRow,
 } from "./types";
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") || "http://127.0.0.1:8000";
@@ -188,4 +188,15 @@ export const api = {
     request<ComplaintTask>(`/tasks/${taskId}/status`, { method: "PATCH", json: { status } }),
   transferTask: (taskId: number, to_department_id: number, reason: string) =>
     request<ComplaintTask>(`/tasks/${taskId}/transfer`, { method: "POST", json: { to_department_id, reason } }),
+
+  // extension 06: recurring hotspots
+  hotspots: (params: { lookback_days?: number; include_single?: boolean; include_unrepaired?: boolean; include_history?: boolean; as_of?: string; taluka?: string; locality?: string }) =>
+    request<HotspotList>(`/hotspots${q(params)}`),
+  complaintHotspot: (complaintId: number) =>
+    request<{ classification: Hotspot["classification"] | "none"; hotspot: Hotspot | null }>(`/complaints/${complaintId}/hotspot`),
+  scanHotspots: (as_of?: string, lookback_days?: number) =>
+    request<HotspotScan>("/hotspots/scan", { method: "POST", json: { as_of: as_of || undefined, lookback_days } }),
+  inspections: (status: InspectionStatus | "" = "proposed") => request<Inspection[]>(`/hotspots/inspections${q({ status })}`),
+  decideInspection: (id: number, decision: "approve" | "reject", note: string) =>
+    request<{ id: number; status: InspectionStatus }>(`/hotspots/inspections/${id}/decision`, { method: "POST", json: { decision, note } }),
 };
