@@ -336,6 +336,27 @@ def reopen_complaint(
         complaint.resolved_at = None
         complaint.escalated_at = None
 
+        from app import escalations
+        from sqlalchemy import text as sa_text
+
+        reopen_row = db.execute(
+            sa_text(
+                "UPDATE complaints SET reopen_count = reopen_count + 1 "
+                "WHERE id = :cid RETURNING reopen_count"
+            ),
+            {"cid": complaint.id},
+        ).first()
+        reopen_num = reopen_row[0] if reopen_row else 1
+
+        escalations.apply_escalation(
+            db,
+            complaint,
+            trigger_type="dispute",
+            trigger_key=f"dispute:{complaint.id}:{reopen_num}",
+            reason="Citizen disputed the resolution",
+            actor=actor_name(user),
+        )
+
         crud.add_audit(
             db,
             complaint.id,

@@ -3,6 +3,39 @@ import type {
   Department, DuplicateProposal, Incident, NotificationRow, Preview, ProcessResult, ReviewItem,
   ComplaintTask, Followup, FollowupReason, FollowupScan, PolicyActivation, PolicyHistoryRow, PolicyLogRow, PolicyQuestion,
   PolicyVersionRow, SavedDraft, Hotspot, HotspotList, HotspotScan, Inspection, InspectionStatus, SecurityEvent, SlaAlert, SlaAssessment, TaskStatus, Transcription, User, WebhookRow,
+  AgentRun,
+  Analysis,
+  AuditLog,
+  Category,
+  Complaint,
+  ComplaintCreate,
+  ComplaintStatus,
+  ComplaintTask,
+  DecisionResult,
+  Department,
+  DuplicateProposal,
+  EscalationEvent,
+  EscalationTimeline,
+  EvidenceBundle,
+  EvidencePhoto,
+  EvidenceReview,
+  Hotspot,
+  HotspotList,
+  HotspotScan,
+  Incident,
+  Inspection,
+  InspectionStatus,
+  NotificationRow,
+  Preview,
+  ProcessResult,
+  ReviewItem,
+  SecurityEvent,
+  SlaAlert,
+  SlaAssessment,
+  TaskStatus,
+  Transcription,
+  User,
+  WebhookRow,
 } from "./types";
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") || "http://127.0.0.1:8000";
@@ -225,6 +258,11 @@ export const api = {
     request<{ ready: boolean; missing_fields: string[]; invalid_fields: Record<string, string> }>(
       `/complaints/${complaintId}/answers`, { method: "PATCH", json: { answers } }),
 
+  // extension 07: reopening & escalating missed deadlines
+  escalationTimeline: (complaintId: number) =>
+    request<EscalationTimeline>(`/escalations/${complaintId}/timeline`),
+  sweepEscalations: (payload: { as_of?: string; complaint_id?: number }) =>
+    request<EscalationEvent[]>("/escalations/sweep", { method: "POST", json: payload }),
   // extension 06: recurring hotspots
   hotspots: (params: { lookback_days?: number; include_single?: boolean; include_unrepaired?: boolean; include_history?: boolean; as_of?: string; taluka?: string; locality?: string }) =>
     request<HotspotList>(`/hotspots${q(params)}`),
