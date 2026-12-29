@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
+import { useDepartmentName } from "../../lib/useDepartment";
 import type { ComplaintStatus } from "../../lib/types";
 import { PageHeader } from "../../components/StaffLayout";
 import { ErrorNote, Panel, Spinner, useLoad } from "../../components/ui";
@@ -12,6 +13,7 @@ const STATUSES: ComplaintStatus[] = ["Pending", "Assigned", "In Progress", "Reso
 export function Overview() {
   const { user } = useAuth();
   const admin = user?.role === "admin";
+  const department = useDepartmentName(user?.department_id);
   const complaints = useLoad(() => api.allComplaints());
   const categories = useLoad(() => api.categories());
   const review = useLoad(() => api.reviewQueue("HUMAN_REVIEW"));
@@ -45,7 +47,7 @@ export function Overview() {
 
   return (
     <>
-      <PageHeader title="Overview" description={admin ? "All departments." : "Grievances for your department."} />
+      <PageHeader title="Overview" description={admin ? "All departments." : `Grievances for ${department ?? "your department"}.`} />
       {complaints.error && <ErrorNote message={complaints.error} onRetry={complaints.reload} />}
       <dl className="grid gap-px overflow-hidden rounded-[var(--radius-panel)] border border-line bg-line sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
         {tiles.map((x) => (

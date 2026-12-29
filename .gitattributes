@@ -1,0 +1,5 @@
+# Scripts and SQL run inside Linux containers: keep LF line endings even on Windows,
+# otherwise sh fails with "set: Illegal option -".
+*.sh   text eol=lf
+*.sql  text eol=lf
+Dockerfile text eol=lf

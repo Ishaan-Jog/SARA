@@ -75,6 +75,7 @@ export interface Preview {
   payload: ComplaintCreate | null;
   report_id: string;
   requires_review: boolean;
+  urgency_reasons?: string[];
 }
 
 export interface Transcription {
@@ -324,6 +325,8 @@ export interface ComplaintTask {
   loop_flagged: boolean;
   escalated_to_id: number | null;
   transfers: TaskTransfer[];
+}
+
 // Extension 04: field verification
 export interface EvidencePhoto {
   id: number;

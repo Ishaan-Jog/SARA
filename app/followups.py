@@ -19,8 +19,32 @@ DEFAULT_REMINDER_INTERVAL_HOURS = 24
 MAX_REMINDERS = 2
 
 
+LOCATION_FIELDS = ("locality", "taluka", "pincode")
+
+
+def flatten_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """Drafts may hold place fields flat (locality, taluka, pincode) or nested under
+    "location" like ComplaintCreate. Read both; nested values win when present."""
+    flat = dict(payload or {})
+    location = flat.pop("location", None)
+    if isinstance(location, dict):
+        for key in LOCATION_FIELDS:
+            if location.get(key) not in (None, ""):
+                flat[key] = location[key]
+    return flat
+
+
+def to_complaint_create(payload: dict[str, Any]) -> ComplaintCreate:
+    """Build the submission model, nesting the place fields under "location"."""
+    flat = flatten_payload(payload)
+    data = {k: v for k, v in flat.items() if k in ComplaintCreate.model_fields and k != "location"}
+    data["location"] = {k: flat.get(k) for k in LOCATION_FIELDS if flat.get(k) not in (None, "")}
+    return ComplaintCreate(**data)
+
+
 def compute_missing_fields(payload: dict[str, Any]) -> list[str]:
     """Return missing baseline fields for a partial complaint draft."""
+    payload = flatten_payload(payload)
     missing: list[str] = []
     for key in BASELINE_REQUIRED_FIELDS:
         val = payload.get(key)
@@ -206,8 +230,9 @@ def submit_draft(
     if missing:
         raise ValueError(f"Draft is incomplete. Missing fields: {', '.join(missing)}")
 
-    data = ComplaintCreate(**{k: v for k, v in payload.items() if k in ComplaintCreate.model_fields})
-    complaint = services.register_complaint(db, data, user)
+    data = to_complaint_create(payload)
+    created = services.register_complaint(db, data, user)  # returns the API response model
+    complaint = db.get(Complaint, created.id)               # callers need the database record
     link_submission_id(db, complaint.id, key)
     db.execute(
         text(

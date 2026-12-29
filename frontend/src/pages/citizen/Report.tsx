@@ -4,6 +4,7 @@ import { Check, Copy, Pencil, RotateCcw, Send, ShieldCheck, Sparkles } from "luc
 import { api } from "../../lib/api";
 import { useI18n, type Lang, type TKey } from "../../lib/i18n";
 import { ListenButton } from "../../components/ListenButton";
+import { parseAnswer, type PlaceField } from "../../lib/parseAnswer";
 import { fmtDate } from "../../lib/format";
 import type { Category, Complaint, ComplaintCreate, Department, Preview } from "../../lib/types";
 import { VoiceRecorder } from "../../components/VoiceRecorder";
@@ -54,6 +55,7 @@ export function Report() {
   }, [messages, busy]);
 
   const citizenText = messages.filter((m) => m.from === "citizen").map((m) => m.text).join("\n");
+  const firstMessage = messages.find((m) => m.from === "citizen")?.text ?? "";
 
   // Merge: the citizen's direct answers override the AI draft; their own words fill the description.
   const details = useMemo(() => {
@@ -67,7 +69,9 @@ export function Report() {
       category,
       department: category ? departments.find((x) => x.id === category.department_id)?.name ?? null : null,
       title: pick<string>("title", d?.title) ?? category?.name ?? null,
-      description: pick<string>("description", d?.description) ?? (citizenText ? citizenText.slice(0, 1000) : null),
+      // The offline draft only has a placeholder ("Reported issue: …"); the citizen's own first message says more.
+      description: pick<string>("description", d?.description && !/^Reported issue:/i.test(d.description) ? d.description : null)
+        ?? (firstMessage ? firstMessage.slice(0, 1000) : d?.description ?? null),
       locality: pick<string>("locality", d?.location.locality),
       taluka: pick<string>("taluka", d?.location.taluka),
       pincode: pick<string>("pincode", d?.location.pincode),
@@ -77,9 +81,11 @@ export function Report() {
 
   const missing = ORDER.filter((k) => {
     if (k === "pincode" && skipped.has("pincode")) return false;
+    if (k === "urgency") return answers.urgency === undefined; // the citizen always confirms urgency
     const v = details[k as keyof typeof details];
     return v === null || v === undefined || v === "";
   });
+  const suggestedUrgency = preview?.draft.urgency ?? null;
   const payload: ComplaintCreate | null =
     preview && missing.length === 0 && details.category_code && details.title && details.description && details.locality && details.taluka && details.urgency
       ? {
@@ -107,16 +113,21 @@ export function Report() {
     setNotice(null);
     say("citizen", text);
 
-    // A direct answer to SARA's question fills that field as the citizen typed it.
-    if (preview && asking && asking !== "category_code" && asking !== "urgency") {
-      const value = asking === "pincode" ? (text.match(/[1-9]\d{5}/)?.[0] ?? null) : text.slice(0, 100);
-      if (asking === "pincode" && !value) {
-        say("sara", t("ask_pincode"));
+    // An answer to SARA's question: pick out each detail it contains instead of
+    // putting the whole reply into the one field that was asked.
+    if (preview && asking && asking !== "category_code") {
+      const placeMissing = missing.filter((k): k is PlaceField => k === "locality" || k === "taluka" || k === "pincode");
+      const parsed = parseAnswer(text, asking as PlaceField | "urgency", placeMissing);
+      const found = Object.fromEntries(Object.entries(parsed).filter(([, v]) => v !== undefined && v !== ""));
+      if (!(asking in found)) {
+        // Nothing usable for the question itself: keep what we did find and ask again.
+        if (Object.keys(found).length) setAnswers({ ...answers, ...found });
+        say("sara", t(asking === "pincode" ? "ask_pincode_again" : asking === "urgency" ? "ask_urgency" : ASK[asking]));
         return;
       }
-      const nextAnswers = { ...answers, [asking]: value };
+      const nextAnswers = { ...answers, ...found };
       setAnswers(nextAnswers);
-      askNext(ORDER.filter((k) => k !== asking && missing.includes(k)));
+      askNext(missing.filter((k) => !(k in found)));
       return;
     }
 
@@ -132,7 +143,7 @@ export function Report() {
         answers[k] !== undefined && answers[k] !== null && answers[k] !== ""
           ? true
           : k === "category_code" ? Boolean(d.category_code)
-          : k === "urgency" ? Boolean(d.urgency)
+          : k === "urgency" ? false // always confirmed by the citizen
           : k === "pincode" ? Boolean(d.location.pincode) || skipped.has("pincode")
           : Boolean(d.location[k as "locality" | "taluka"]);
       askNext(ORDER.filter((k) => !has(k)));
@@ -241,8 +252,14 @@ export function Report() {
           )}
           {!busy && asking === "urgency" && (
             <div className="flex flex-wrap gap-2 border-t border-line px-4 py-3" role="group" aria-label={t("ask_urgency")}>
+              {suggestedUrgency && (
+                <p className="w-full text-sm text-muted">
+                  {t("urgency_suggested")}: <span className="font-semibold text-ink">{suggestedUrgency}. {t(urgencyLabels[suggestedUrgency - 1])}</span>
+                  {preview?.urgency_reasons?.length ? ` (${preview.urgency_reasons.join("; ")})` : ""}
+                </p>
+              )}
               {urgencyLabels.map((k, i) => (
-                <button key={k} className="rounded-full border border-line px-3 py-1.5 font-medium hover:border-primary hover:bg-sky"
+                <button key={k} className={`rounded-full border px-3 py-1.5 font-medium hover:border-primary hover:bg-sky ${suggestedUrgency === i + 1 ? "border-primary bg-sky ring-2 ring-primary/30" : "border-line"}`}
                   onClick={() => chooseOption("urgency", i + 1, `${i + 1}. ${t(k)}`)}>
                   {i + 1}. {t(k)}
                 </button>

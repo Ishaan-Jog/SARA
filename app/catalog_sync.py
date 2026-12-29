@@ -5,8 +5,13 @@ Run after `python -m app.ai.history_ingest` has loaded the demo_* tables:
     python -m app.catalog_sync
 
 Idempotent: official departments are matched by external_department_id and
-official categories by code (the official ID, e.g. "C003"). Existing practice
-categories (water_leakage, pothole, ...) are left untouched.
+official categories by code (the official ID, e.g. "C003").
+
+Practice categories (water_leakage, pothole, ...) are then folded into the
+official catalog: each one maps to an official category and moves to that
+category's official department, together with its complaints and officers.
+Without this, "Water Supply" (practice) and "Water Supply Department" (official)
+coexist and an officer in one never sees complaints routed to the other.
 """
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -64,14 +69,72 @@ def sync_catalog(db: Session) -> dict:
         """
     ))
 
-    return {"departments": len(departments), "categories": len(categories)}
+    moved = unify_practice_catalog(db)
+    return {"departments": len(departments), "categories": len(categories), **moved}
+
+
+# Practice code -> official category. water_leakage/pothole/drainage/streetlight
+# match migration 008; low_water_pressure and garbage use the closest official subcategory.
+PRACTICE_TO_OFFICIAL = {
+    "water_leakage": "C003",        # Pipeline leakage
+    "low_water_pressure": "C004",   # Irregular water supply
+    "pothole": "C001",              # Potholes / damaged roads
+    "drainage": "C008",             # Blocked drainage
+    "garbage": "C006",              # Missed waste collection
+    "streetlight": "C009",          # Streetlight not working
+}
+
+
+def unify_practice_catalog(db: Session) -> dict:
+    """Move practice categories, their complaints and their officers onto the
+    official departments. Safe to run repeatedly; returns what moved."""
+    pairs = ", ".join(f"('{code}', '{ext}')" for code, ext in PRACTICE_TO_OFFICIAL.items())
+    old_departments = db.execute(text(f"""
+        WITH m(code, ext) AS (VALUES {pairs})
+        SELECT DISTINCT p.department_id AS old_id, o.department_id AS new_id
+        FROM m JOIN categories p ON p.code = m.code JOIN categories o ON o.code = m.ext
+        WHERE p.department_id <> o.department_id
+    """)).mappings().all()
+
+    categories = db.execute(text(f"""
+        WITH m(code, ext) AS (VALUES {pairs})
+        UPDATE categories p SET department_id = o.department_id,
+                                external_category_id = COALESCE(p.external_category_id, m.ext)
+        FROM m JOIN categories o ON o.code = m.ext
+        WHERE p.code = m.code AND (p.department_id <> o.department_id OR p.external_category_id IS NULL)
+        RETURNING p.id
+    """)).fetchall()
+
+    # Only complaints still sitting in an old practice department move; a complaint that
+    # a live policy (Extension 01) deliberately re-routed elsewhere is left alone.
+    old_ids = [row["old_id"] for row in old_departments]
+    complaints = db.execute(text(f"""
+        WITH m(code, ext) AS (VALUES {pairs})
+        UPDATE complaints c SET department_id = cat.department_id
+        FROM categories cat JOIN m ON m.code = cat.code
+        WHERE cat.id = c.category_id AND c.department_id = ANY(:old_ids)
+          AND c.department_id <> cat.department_id
+        RETURNING c.id
+    """), {"old_ids": old_ids}).fetchall() if old_ids else []
+
+    # Officers of a practice department that now has no categories follow it.
+    officers = 0
+    for row in old_departments:
+        still_used = db.scalar(text("SELECT count(*) FROM categories WHERE department_id = :d"), {"d": row["old_id"]})
+        if not still_used:
+            officers += db.execute(text(
+                "UPDATE users SET department_id = :new WHERE department_id = :old AND role = 'officer'"
+            ), {"new": row["new_id"], "old": row["old_id"]}).rowcount
+    return {"practice_categories_moved": len(categories), "complaints_moved": len(complaints), "officers_moved": officers}
 
 
 def main():
     with SessionLocal() as db:
         result = sync_catalog(db)
         db.commit()
-    print(f"Synced {result['departments']} departments and {result['categories']} categories")
+    print(f"Synced {result['departments']} departments and {result['categories']} categories; "
+          f"moved {result['practice_categories_moved']} practice categories, {result['complaints_moved']} complaints "
+          f"and {result['officers_moved']} officers onto the official departments")
 
 
 if __name__ == "__main__":

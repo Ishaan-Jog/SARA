@@ -96,7 +96,8 @@ def test_catalog_sync_policy_and_restricted_visibility(test_env):
     with session_factory(connection)() as db:  # idempotent second sync
         again = sync_catalog(db)
         db.commit()
-    assert again == {"departments": 20, "categories": 30}
+    assert again == {"departments": 20, "categories": 30, "practice_categories_moved": 0,
+                     "complaints_moved": 0, "officers_moved": 0}
 
     citizen = register_citizen(client, "policy_citizen")
     sensitive = submit(client, citizen, "C017", description="A man follows women near the market every evening.")
