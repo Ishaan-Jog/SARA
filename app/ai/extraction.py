@@ -8,15 +8,34 @@ from openai import (
 )
 from pydantic import ValidationError
 from app.ai.llm import LLMError
-from app.ai.prompts import COMPLAINT_EXTRACTION_PROMPT
-from app.ai.schemas import ComplaintDraft
+from app.ai.prompts import (
+    COMPLAINT_EXTRACTION_PROMPT,
+    build_extraction_prompt
+)
+from app.ai.schemas import (
+    ComplaintDraft,
+    ComplaintDraftBase,
+    draft_model_for
+)
 
 
 def extract_complaint(
     text: str,
     client: OpenAI,
-    model: str
-) -> ComplaintDraft:
+    model: str,
+    categories: list[tuple[str, str]] | None = None
+) -> ComplaintDraftBase:
+    """Extract a draft. `categories` = (code, label) pairs from the live
+    catalog; without it the six practice codes are used."""
+    if categories:
+        instructions = build_extraction_prompt(categories)
+        draft_model = draft_model_for(
+            tuple(code for code, _ in categories)
+        )
+    else:
+        instructions = COMPLAINT_EXTRACTION_PROMPT
+        draft_model = ComplaintDraft
+
     text = text.strip()
     if not text:
         raise ValueError("Complaint text cannot be empty.")
@@ -26,9 +45,9 @@ def extract_complaint(
     try:
         response = client.responses.parse(
             model=model,
-            instructions=COMPLAINT_EXTRACTION_PROMPT,
+            instructions=instructions,
             input=text,
-            text_format=ComplaintDraft,
+            text_format=draft_model,
             reasoning={"effort": "none"},
             max_output_tokens=500,
             store=False
