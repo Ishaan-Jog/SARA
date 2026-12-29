@@ -23,6 +23,7 @@ from app.routers import (
     sla,
     orchestration,
     policy,
+    drafts
     evidence
 )
 from dotenv import load_dotenv
@@ -70,6 +71,7 @@ app.include_router(duplicates.router)
 app.include_router(sla.router)
 app.include_router(orchestration.router)
 app.include_router(policy.router)
+app.include_router(drafts.router)
 app.include_router(evidence.router)
 
 @app.get("/")
