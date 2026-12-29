@@ -14,7 +14,7 @@ from app.ai.vector_store import (
 def main():
 
     parser = argparse.ArgumentParser(
-        description="MiniSARA vector search demo"
+        description="SARA vector search demo"
     )
 
     subparsers = parser.add_subparsers(

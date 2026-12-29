@@ -14,6 +14,8 @@ from app.models import User
 
 SECRET_KEY = os.environ["JWT_SECRET"]
 ALGORITHM = "HS256"
+JWT_ISSUER = "sara"
+JWT_AUDIENCE = "sara-api"
 TOKEN_MINUTES = 30
 
 if len(SECRET_KEY) < 32:
@@ -49,8 +51,8 @@ def create_access_token(user_id: int) -> str:
         "sub": str(user_id),
         "iat": now,
         "exp": now + timedelta(minutes=TOKEN_MINUTES),
-        "iss": "mini-sara",
-        "aud": "mini-sara-api"
+        "iss": JWT_ISSUER,
+        "aud": JWT_AUDIENCE
     }
 
     return jwt.encode(
@@ -84,8 +86,8 @@ def get_current_user(
             credentials.credentials,
             SECRET_KEY,
             algorithms=[ALGORITHM],
-            issuer="mini-sara",
-            audience="mini-sara-api",
+            issuer=JWT_ISSUER,
+            audience=JWT_AUDIENCE,
             options={
                 "require": ["sub", "iat", "exp"]
             }
