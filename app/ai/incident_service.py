@@ -1,4 +1,4 @@
-from datetime import datetime
+from app.authorization import protected
 from typing import Literal
 from pydantic import BaseModel
 from sqlalchemy import text
@@ -117,6 +117,10 @@ def find_candidates(
             FROM duplicate_eligible
 
             WHERE id = :incoming_id
+              AND NOT EXISTS (SELECT FROM complaints WHERE id = :incoming_id AND restricted)
+              AND EXISTS (SELECT FROM duplicate_category_policy p
+                          JOIN demo_categories m ON m.category_id=p.demo_category_id
+                          WHERE p.category_id=duplicate_eligible.category_id AND m.auto_resolution_allowed)
             """
         ),
         {
@@ -163,6 +167,7 @@ def find_candidates(
                 AND c.locality_key = q.locality_key
             WHERE q.id = :incoming_id
               AND c.id <> q.id
+              AND NOT EXISTS (SELECT FROM complaints a WHERE a.id=c.id AND a.restricted)
               AND c.locality_key <> ''
               AND c.taluka_key <> ''
               AND (
@@ -504,6 +509,11 @@ def review_proposal(
                 "A complaint no longer exists"
             )
 
+        for cid in locked_ids:
+            row = db.execute(text("SELECT category_id, restricted FROM complaints WHERE id=:id"),
+                             {"id": cid}).one()
+            if row.restricted or protected(db, row.category_id, lock=True):
+                raise IncidentError("Proposal is no longer eligible")
         # Recalculate candidate eligibility.
         # Never trust an old proposal blindly.
 

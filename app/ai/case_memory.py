@@ -1,4 +1,6 @@
 import json
+from app.ai.guard import scan, safe_output, public_terms, event
+from app.ai.case_retriever import usable
 from typing import Literal
 from openai import OpenAI, OpenAIError
 from pydantic import (
@@ -96,19 +98,21 @@ def build_context(
     cases: list[RetrievedCase]
 ) -> str:
 
+    if (policy.sensitive or policy.identity_hiding or not policy.auto_resolution_allowed
+            or request.category_id != policy.category_id or scan(request.text).suspicious or not public_terms(request.text)):
+        raise LLMError("Human review required")
     context = {
-        "new_complaint": request.text,
+        "new_complaint": public_terms(request.text),
         "response_language": request.language,
 
         "confirmed_category": {
-            "category_id": policy.category_id,
-            "category": policy.category,
-            "subcategory": policy.subcategory
+            "category_id": policy.category_id
         },
 
         "historical_cases": [
-            case.model_dump()
-            for case in cases
+            case.model_dump(include={"grievance_id", "category_id", "complaint_text",
+                                     "resolution_text", "similarity"})
+            for case in cases if usable(case, policy.category_id)
         ]
     }
 
@@ -157,6 +161,8 @@ def validate_references(
                 "Invalid action text"
             )
 
+        if not safe_output(step.action, 500) or not safe_output(step.evidence_quote, 1000):
+            raise LLMError("Unsafe recommendation")
         if not step.evidence_quote.strip():
 
             raise LLMError(
@@ -182,6 +188,7 @@ def generate_recommendation(
     model: str
 ) -> RecommendationDraft:
 
+    cases = [c for c in cases if usable(c, policy.category_id)]
     if not cases:
 
         return RecommendationDraft(
@@ -235,6 +242,11 @@ def generate_recommendation(
             "No valid recommendation received"
         )
 
+    try:
+        draft = RecommendationDraft.model_validate(
+            draft.model_dump() if isinstance(draft, RecommendationDraft) else draft, strict=True)
+    except ValidationError:
+        raise LLMError("Invalid recommendation") from None
     validate_references(
         draft,
         cases
@@ -263,7 +275,8 @@ def run_case_memory(
             request.category_id
         )
 
-    if policy.sensitive or policy.identity_hiding:
+    if (policy.sensitive or policy.identity_hiding or not policy.auto_resolution_allowed
+            or scan(request.text).suspicious or not public_terms(request.text)):
 
         return CaseMemoryResult(
             status="human_review_required",
@@ -280,7 +293,7 @@ def run_case_memory(
     # Stage 2: create query embedding
 
     query_embedding = embed_text(
-        text=request.text,
+        text=public_terms(request.text),
         client=client,
         config=config
     )
@@ -299,6 +312,7 @@ def run_case_memory(
 
     # Stage 4: handle missing evidence
 
+    cases = [c for c in cases if usable(c, policy.category_id)]
     if not cases:
 
         return CaseMemoryResult(
@@ -315,13 +329,25 @@ def run_case_memory(
 
     # Stage 5: generate grounded recommendations
 
-    draft = generate_recommendation(
-        request=request,
-        policy=policy,
-        cases=cases,
-        client=client,
-        model=model
-    )
+    try:
+        draft = generate_recommendation(
+            request=request, policy=policy, cases=cases, client=client, model=model
+        )
+    except LLMError:
+        with SessionLocal() as audit_db:
+            event(audit_db, "RECOMMENDATION_UNAVAILABLE", source="MODEL_OUTPUT",
+                  action="recommend", decision="REQUIRE_HUMAN_REVIEW")
+        return CaseMemoryResult(status="human_review_required",
+                                message="Human review required.", steps=[], retrieved_cases=[])
+
+    # An advisory result can outlive its initial category policy.
+    with SessionLocal() as db:
+        current = get_category_policy(db, policy.category_id)
+        if current.sensitive or current.identity_hiding or not current.auto_resolution_allowed:
+            event(db, "POLICY_REVIEW_REQUIRED", source="SYSTEM_WORKFLOW",
+                  action="recommend", decision="REQUIRE_HUMAN_REVIEW")
+            return CaseMemoryResult(status="human_review_required",
+                                    message="Human review required.", steps=[], retrieved_cases=[])
 
     # Stage 6: handle model abstention
 

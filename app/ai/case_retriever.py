@@ -1,4 +1,6 @@
+import re
 import numpy as np
+from app.ai.guard import cleared_history, event
 from pydantic import BaseModel
 from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import text, bindparam
@@ -16,6 +18,7 @@ class CategoryPolicy(BaseModel):
     responsible_department_id: str
     sensitive: bool
     identity_hiding: bool
+    auto_resolution_allowed: bool = True
     policy_note: str
 
 
@@ -35,6 +38,17 @@ class RetrievedCase(BaseModel):
     similarity: float
 
 
+def usable(case: RetrievedCase, category_id: str) -> bool:
+    return (
+        case.category_id == category_id
+        and bool(re.fullmatch(r"GRV-[0-9]{1,12}", case.grievance_id))
+        and case.status in {"Resolved", "Closed"}
+        and case.resolution_actor == "HUMAN_OFFICER"
+        and -1 <= case.similarity <= 1
+        and cleared_history(case)
+    )
+
+
 def get_category_policy(
     db: Session,
     category_id: str
@@ -49,6 +63,7 @@ def get_category_policy(
             responsible_department_id,
             sensitive,
             identity_hiding,
+            auto_resolution_allowed,
             policy_note
 
         FROM demo_categories
@@ -116,7 +131,8 @@ def retrieve_cases(
         JOIN demo_case_embeddings e
             ON e.grievance_id = h.grievance_id
 
-        WHERE h.category_id = :category_id
+        JOIN demo_categories m ON m.category_id=h.category_id
+        WHERE h.category_id = :category_id AND m.auto_resolution_allowed
 
           AND e.embedding_model = :embedding_model
 
@@ -138,11 +154,12 @@ def retrieve_cases(
             "query_embedding": vector,
             "category_id": category_id,
             "embedding_model": EMBEDDING_MODEL,
-            "top_k": top_k
+            "top_k": top_k + 20
         }
     ).mappings().all()
 
     results = []
+    excluded = False
 
     for row in rows:
 
@@ -157,8 +174,7 @@ def retrieve_cases(
         if similarity < min_similarity:
             continue
 
-        results.append(
-            RetrievedCase(
+        case = RetrievedCase(
                 grievance_id=row["grievance_id"],
                 complaint_text=row["complaint_text"],
                 resolution_text=row["resolution_text"],
@@ -167,7 +183,14 @@ def retrieve_cases(
                 citizen_feedback=row["citizen_feedback"],
                 resolution_actor=row["resolution_actor"],
                 similarity=similarity
-            )
         )
-
+        if not usable(case, category_id):
+            excluded = True
+            continue
+        results.append(case)
+        if len(results) == top_k:
+            break
+    if excluded:
+        event(db, "SUSPICIOUS_RETRIEVED_CONTEXT", source="RETRIEVED_CASE",
+              action="retrieve", decision="EXCLUDE_CONTEXT")
     return results

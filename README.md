@@ -1,5 +1,7 @@
 # SARA team setup
 
+**Extension 02** — Existing databases need the [additive migration](EXTENSION_02.md#local-setup) before running the new API. Fresh Docker volumes initialize it automatically. See the [water complaint and indirect injection demo](EXTENSION_02.md) and open [the local demo](http://127.0.0.1:8000/demo).
+
 Each developer runs the API and PostgreSQL 19 with pgvector 1.0.0 in Docker. Start with an independent local database. For a live team database, complete section 2 once and section 3 on each laptop. The API stays on your own machine in both modes.
 
 ## 1. Everyone — first local run
