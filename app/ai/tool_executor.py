@@ -172,7 +172,7 @@ class ReadOnlyTools:
         return {
             "ok": True,
             "department": {
-                "name": rows[0]["department"],
+                "name": rows[1]["department"],
                 "categories": list({
                     row["category_code"]
                     for row in rows
