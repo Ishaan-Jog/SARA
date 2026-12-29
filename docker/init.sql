@@ -31,3 +31,4 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO sara_test
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_tester;
 
 \i /bootstrap/security.sql
+\i /migrations/011_live_policy_schema.sql
