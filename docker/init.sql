@@ -32,3 +32,5 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_tester;
 
 \i /bootstrap/security.sql
 \i /migrations/011_live_policy_schema.sql
+
+\i /migrations/012_department_tasks.sql

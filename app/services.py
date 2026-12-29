@@ -237,6 +237,13 @@ def change_status(
                 complaint.restricted = True
         previous = complaint.status
         target = data.status.value
+        from app.tasks import has_incomplete_required_tasks
+
+        if target in ("Resolved", "Closed") and has_incomplete_required_tasks(db, complaint.id):
+            raise ServiceError(
+                409,
+                "Cannot resolve or close complaint while required department tasks are still incomplete.",
+            )
 
         allowed = OFFICER_TRANSITIONS.get(
             previous, set()

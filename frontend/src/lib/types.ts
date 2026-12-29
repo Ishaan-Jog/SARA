@@ -295,3 +295,33 @@ export interface ProcessResult {
   jobs: { job_id: number; complaint_id: number; status: RunStatus }[];
   delivery: Record<string, unknown>;
 }
+
+export type TaskStatus = "blocked" | "ready" | "in_progress" | "done" | "escalated";
+
+export interface TaskTransfer {
+  id: number;
+  from_department_id: number;
+  from_department_name?: string;
+  to_department_id: number;
+  to_department_name?: string;
+  reason: string;
+  transferred_by?: number | null;
+  created_at: string;
+}
+
+export interface ComplaintTask {
+  id: number;
+  complaint_id: number;
+  department_id: number;
+  department_name?: string;
+  title: string;
+  owner_user_id: number | null;
+  status: TaskStatus;
+  required: boolean;
+  deadline_at: string | null;
+  can_start_now: boolean;
+  blocked_by_task_ids: number[];
+  loop_flagged: boolean;
+  escalated_to_id: number | null;
+  transfers: TaskTransfer[];
+}

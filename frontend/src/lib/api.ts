@@ -1,7 +1,7 @@
 import type {
   AgentRun, Analysis, AuditLog, Category, Complaint, ComplaintCreate, ComplaintStatus, DecisionResult,
   Department, DuplicateProposal, Incident, NotificationRow, Preview, ProcessResult, ReviewItem,
-  SecurityEvent, SlaAlert, SlaAssessment, Transcription, User, WebhookRow,
+  ComplaintTask, SecurityEvent, SlaAlert, SlaAssessment, TaskStatus, Transcription, User, WebhookRow,
 } from "./types";
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") || "http://127.0.0.1:8000";
@@ -153,4 +153,21 @@ export const api = {
   notifications: () => request<NotificationRow[]>("/outbox/notifications"),
   webhooks: () => request<WebhookRow[]>("/outbox/webhooks"),
   securityEvents: (severity?: string) => request<SecurityEvent[]>(`/security/events${q({ severity, limit: 100 })}`),
+
+  // extension 03: department tasks & dependencies
+  tasks: (complaintId: number) => request<ComplaintTask[]>(`/complaints/${complaintId}/tasks`),
+  createTask: (
+    complaintId: number,
+    payload: {
+      department_id: number;
+      title: string;
+      deadline_at?: string | null;
+      required?: boolean;
+      depends_on_task_ids?: number[];
+    },
+  ) => request<ComplaintTask>(`/complaints/${complaintId}/tasks`, { method: "POST", json: payload }),
+  updateTaskStatus: (taskId: number, status: TaskStatus) =>
+    request<ComplaintTask>(`/tasks/${taskId}/status`, { method: "PATCH", json: { status } }),
+  transferTask: (taskId: number, to_department_id: number, reason: string) =>
+    request<ComplaintTask>(`/tasks/${taskId}/transfer`, { method: "POST", json: { to_department_id, reason } }),
 };

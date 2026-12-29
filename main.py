@@ -27,6 +27,9 @@ from app.routers import (
 from dotenv import load_dotenv
 import os
 
+from app.tasks import has_incomplete_required_tasks
+from app.routers import tasks as tasks_router
+
 load_dotenv()
 VERSION = os.environ["VERSION"]
 
@@ -69,6 +72,7 @@ app.include_router(duplicates.router)
 app.include_router(sla.router)
 app.include_router(orchestration.router)
 app.include_router(policy.router)
+app.include_router(tasks_router.router)
 
 @app.get("/")
 def home():
