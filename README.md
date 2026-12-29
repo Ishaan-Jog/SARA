@@ -148,3 +148,24 @@ docker compose --env-file .env.docker exec api python -m app.ai.sla_worker --int
 ~~~
 
 Useful routes in Swagger UI: GET /complaints/{id}/analysis (staff), GET /review-queue, GET /sla/risks, POST /sla/scan, GET /agent-runs and the outbox routes (admin), POST /complaints/{id}/confirm-resolution (citizen). Officers see restricted cases only with restricted_clearance set in the users table. Webhooks are POSTed only to a MOCK_WEBHOOK_URL on localhost; placeholder contacts in the dataset are never called.
+
+## 6. Langfuse traces (optional)
+
+Each agent run becomes one trace, `complaint-workflow`, with one step per stage: policy-gate (guardrail) → embedding → case-memory (retriever) with its case-memory-recommendation model call (generation) → duplicate-detection, sla-intelligence (evaluator, with the T/D/H/B factors), recurrence → decision → actions. Each intake preview becomes an `intake-preview` trace with the model name and token usage. Traces carry IDs, codes, scores and counts only. They never contain complaint text, names or contact details, and anything that slips through is masked before it is sent. With no keys, tracing is off and nothing changes.
+
+1. In Langfuse (EU region, https://cloud.langfuse.com), create a project, then go to Settings → API Keys → Create.
+2. Add these lines to .env.docker. The project ID is the part after /project/ in the browser address.
+
+~~~
+LANGFUSE_PUBLIC_KEY=pk-lf-...
+LANGFUSE_SECRET_KEY=sk-lf-...
+LANGFUSE_BASE_URL=https://cloud.langfuse.com
+LANGFUSE_PROJECT_ID=your-project-id
+LANGFUSE_PUBLIC_TRACES=true
+~~~
+
+3. Restart the API with `docker compose --env-file .env.docker up -d --build api`, submit a complaint and run `POST /agent-runs/process`.
+4. Langfuse → Tracing shows the run. Every demo run shares the session `sara-demo` (Sessions tab). With LANGFUSE_PUBLIC_TRACES=true, the trace link is saved in the run's `result.trace.url` (`GET /agent-runs`), and anyone with the link can open it. Check the link in a signed-out browser window before you give it to judges.
+
+The background worker sends traces after each pass, so traces from a short one-pass run still arrive.
+
