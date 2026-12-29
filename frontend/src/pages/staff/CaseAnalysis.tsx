@@ -7,6 +7,7 @@ import { fmtDateTime, humanize, relativeDeadline } from "../../lib/format";
 import type { Analysis, AuditLog, Complaint, ComplaintStatus } from "../../lib/types";
 import { RiskBreakdown, TraceLink, runTone } from "../../components/staff";
 import { TasksPanel } from "../../components/TasksPanel";
+import { EvidencePanel } from "../../components/Evidence";
 import { Badge, Button, ErrorNote, QueueBadge, Spinner, StatusBadge, inputClass, useLoad } from "../../components/ui";
 
 const TRANSITIONS: Record<ComplaintStatus, ComplaintStatus[]> = {
@@ -17,7 +18,7 @@ export function CaseAnalysis() {
   const id = Number(useParams().id);
   const data = useLoad(() => Promise.all([api.complaint(id), api.analysis(id), api.auditLogs(id)]), [id]);
 
-  if (data.loading) return <Spinner label="Loading case…" />;
+  if (data.loading && !data.data) return <Spinner label="Loading case…" />;
   if (data.error) {
     return (
       <>
@@ -35,6 +36,7 @@ function BackLink() {
 }
 
 function CaseView({ complaint: c, analysis: a, audit, onChange }: { complaint: Complaint; analysis: Analysis; audit: AuditLog[]; onChange: () => void }) {
+  const isAdmin = useAuth().user?.role === "admin";
   const p = a.policy;
   const latestRun = a.agent_runs[0];
   const rec = a.recommendations[0];
@@ -148,6 +150,10 @@ function CaseView({ complaint: c, analysis: a, audit, onChange }: { complaint: C
             ) : <p className="text-muted">The agent has not processed this case yet.</p>}
           </Step>
 
+          <Step n={6} title="Repair evidence" done={false}>
+            <EvidencePanel complaintId={c.id} isAdmin={isAdmin} onChange={onChange} />
+          </Step>
+
           <li>
             <TasksPanel complaintId={c.id} onTaskChange={onChange} />
           </li>
@@ -251,13 +257,13 @@ function StatusActions({ complaint: c, onChange }: { complaint: Complaint; onCha
         <div className="mt-3 space-y-3">
           {next.includes("Resolved") && (
             <label className="block">
-              <span className="text-sm font-medium">What was done (shown to the citizen)</span>
+              <span className="text-sm font-medium">What was done (shown to the citizen, at least 10 characters)</span>
               <textarea className={`${inputClass} mt-1`} rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
             </label>
           )}
           <div className="flex flex-wrap gap-2">
             {next.map((s) => (
-              <Button key={s} busy={busy === s} disabled={s === "Resolved" && note.trim().length < 5} onClick={() => move(s)}>Mark {s.toLowerCase()}</Button>
+              <Button key={s} busy={busy === s} disabled={s === "Resolved" && note.trim().length < 10} onClick={() => move(s)}>Mark {s.toLowerCase()}</Button>
             ))}
           </div>
           {user?.role === "officer" && <p className="flex items-center gap-1.5 text-sm text-muted"><ShieldAlert className="size-3.5" aria-hidden />AI never closes or rejects a case. Changes are recorded under your name.</p>}

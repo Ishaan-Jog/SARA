@@ -22,7 +22,9 @@ from app.routers import (
     duplicates,
     sla,
     orchestration,
-    policy
+    policy,
+    drafts,
+    evidence,
 )
 from dotenv import load_dotenv
 import os
@@ -73,6 +75,8 @@ app.include_router(sla.router)
 app.include_router(orchestration.router)
 app.include_router(policy.router)
 app.include_router(tasks_router.router)
+app.include_router(drafts.router)
+app.include_router(evidence.router)
 
 @app.get("/")
 def home():

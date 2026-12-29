@@ -1,5 +1,5 @@
 import type {
-  AgentRun, Analysis, AuditLog, Category, Complaint, ComplaintCreate, ComplaintStatus, DecisionResult,
+  AgentRun, Analysis, EvidenceBundle, EvidencePhoto, EvidenceReview, AuditLog, Category, Complaint, ComplaintCreate, ComplaintStatus, DecisionResult,
   Department, DuplicateProposal, Incident, NotificationRow, Preview, ProcessResult, ReviewItem,
   ComplaintTask, SecurityEvent, SlaAlert, SlaAssessment, TaskStatus, Transcription, User, WebhookRow,
 } from "./types";
@@ -152,6 +152,24 @@ export const api = {
   processRuns: () => request<ProcessResult>("/agent-runs/process?limit=10", { method: "POST" }),
   notifications: () => request<NotificationRow[]>("/outbox/notifications"),
   webhooks: () => request<WebhookRow[]>("/outbox/webhooks"),
+  // field verification (Extension 04)
+  evidence: (complaintId: number) => request<EvidenceBundle>(`/complaints/${complaintId}/evidence`),
+  uploadEvidence: (complaintId: number, kind: "before" | "after", file: File) => {
+    const form = new FormData();
+    form.append("kind", kind);
+    form.append("photo", file);
+    return request<EvidencePhoto>(`/complaints/${complaintId}/evidence`, { method: "POST", body: form });
+  },
+  assessEvidence: (complaintId: number) => request<EvidenceReview>(`/complaints/${complaintId}/evidence/assess`, { method: "POST" }),
+  evidenceReviews: (status = "pending") => request<EvidenceReview[]>(`/evidence-reviews${q({ status })}`),
+  decideEvidence: (reviewId: number, decision: "approve" | "reject", note: string) =>
+    request<{ id: number; status: string }>(`/evidence-reviews/${reviewId}/decision`, { method: "POST", json: { decision, note } }),
+  /** Photos need the bearer token, so they are fetched as blobs, not plain <img src>. */
+  evidenceImage: async (path: string) => {
+    const response = await fetch(`${BASE}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!response.ok) throw new ApiError(response.status, "Photo unavailable");
+    return URL.createObjectURL(await response.blob());
+  },
   securityEvents: (severity?: string) => request<SecurityEvent[]>(`/security/events${q({ severity, limit: 100 })}`),
 
   // extension 03: department tasks & dependencies

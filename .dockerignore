@@ -5,6 +5,8 @@
 !tests/
 !tests/**
 !main.py
+!scripts/
+!scripts/**
 !data/
 !data/*.csv
 **/__pycache__/

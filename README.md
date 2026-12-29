@@ -2,7 +2,7 @@
 
 Team THE UNMUTED’s HackFusion 4 prototype handles civic grievances through a FastAPI backend, PostgreSQL with pgvector, a React [frontend](frontend/README.md) for citizens and staff, and a built-in [citizen and security demo](http://127.0.0.1:8000/demo). Citizens review a draft before filing. Staff can review policy decisions, related incidents and SLA alerts. Use synthetic data only.
 
-[API docs](http://127.0.0.1:8000/docs) · [Frontend app](frontend/README.md) · [Adversarial input demo](EXTENSION_02.md) · [Frontend integration](FRONTEND_BRIEF.md) · [Agent handoff](CONTEXT.md)
+[API docs](http://127.0.0.1:8000/docs) · [Frontend app](frontend/README.md) · [Adversarial input demo](EXTENSION_02.md) · [Field verification](EXTENSION_04.md) · [Frontend integration](FRONTEND_BRIEF.md) · [Agent handoff](CONTEXT.md)
 
 **Returning developers:** If the database predates the current schema, read section 5 before starting the API. Rebuilding an image does not migrate an existing volume.
 
@@ -210,3 +210,6 @@ Or, without Node: `docker compose --env-file .env.docker --profile web up -d web
 
 The built-in `/demo` page still supports citizen preview and confirmation plus admin security events. The frontend follows [FRONTEND_BRIEF.md](FRONTEND_BRIEF.md). It lists the real endpoints, roles, response shapes and what not to build. The API accepts browser calls from the Vite dev server (`http://localhost:5173`). Set FRONTEND_ORIGINS in .env.docker for any other address. Voice input uses `POST /intake/transcribe` with multipart field `audio` (up to 10 MiB). It requires `OPENAI_API_KEY` and uses `OPENAI_TRANSCRIBE_MODEL`. Let the citizen edit the returned text before `POST /intake/extract`. Submit `report_id`, `confirmed: true` and the completed `payload` to `POST /intake/confirm`. Reuse the report ID for retries.
 
+## 8. Field verification (Extension 04)
+
+Officers add before and after photos in the case view (step 6, **Repair evidence**) and press **Check the evidence**. SARA lists what matched, what looks suspicious and what is uncertain; doubtful evidence goes to an admin in **Evidence review**, and the case cannot be marked resolved until a person decides. Details, checks and a demo script: [EXTENSION_04.md](EXTENSION_04.md). Existing databases need `docker compose --env-file .env.docker exec db sh /bootstrap/migrate.sh` once (applies 011 and 012).
