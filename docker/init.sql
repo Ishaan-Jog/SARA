@@ -19,6 +19,8 @@ GRANT CONNECT ON DATABASE sara_test TO sara_tester;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO sara_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_app;
 \i /bootstrap/security.sql
+\i /migrations/011_live_policy_schema.sql
+\i /migrations/012_field_evidence.sql
 
 \connect sara_test
 \i /bootstrap/schema.sql
@@ -33,3 +35,4 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_tester;
 \i /bootstrap/security.sql
 \i /migrations/011_live_policy_schema.sql
 \i /migrations/012_drafts_and_followups.sql
+\i /migrations/012_field_evidence.sql

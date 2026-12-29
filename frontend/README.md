@@ -45,6 +45,7 @@ Citizens land on Report a problem; staff land on the officer workspace at `/staf
 | Duplicate incidents | `GET /duplicates/proposals`, `POST /duplicates/{id}/propose`, `POST /duplicates/proposals/{id}/decision`, `GET /duplicates/incidents/{id}` |
 | Agent runs | `GET /agent-runs`, `POST /agent-runs/process`; Langfuse links come from `result.trace.url` |
 | Notifications & actions | `GET /outbox/notifications`, `GET /outbox/webhooks` |
+| Repair evidence (case view), Evidence review | `POST/GET /complaints/{id}/evidence`, `GET /evidence/{id}/image` (fetched with the token), `POST /complaints/{id}/evidence/assess`, `GET /evidence-reviews`, `POST /evidence-reviews/{id}/decision` |
 | Security events | `GET /security/events` |
 
 ## How the chat works

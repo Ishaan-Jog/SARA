@@ -215,6 +215,18 @@ def register_complaint(
     return response
 
 
+def require_evidence_cleared(db: Session, complaint_id: int):
+    """Extension 04: repair evidence that is waiting for, or failed, human review
+    blocks resolution. No evidence at all keeps the earlier behaviour."""
+    latest = db.execute(text(
+        "SELECT status FROM evidence_reviews WHERE complaint_id = :id ORDER BY created_at DESC, id DESC LIMIT 1"
+    ), {"id": complaint_id}).scalar()
+    if latest == "pending":
+        raise ServiceError(409, "Repair evidence is waiting for human review.")
+    if latest == "rejected":
+        raise ServiceError(409, "Repair evidence was rejected. Upload new photos and check them again.")
+
+
 def change_status(
     db: Session,
     complaint_id: int,
@@ -248,6 +260,9 @@ def change_status(
                 409,
                 f"Invalid transition: {previous} -> {target}"
             )
+
+        if target == "Resolved":
+            require_evidence_cleared(db, complaint.id)
 
         complaint.status = target
 
