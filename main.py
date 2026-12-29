@@ -25,6 +25,7 @@ from app.routers import (
     policy,
     drafts,
     evidence,
+    hotspots,
 )
 from dotenv import load_dotenv
 import os
@@ -79,6 +80,7 @@ app.include_router(tasks_router.router)
 app.include_router(escalations.router)
 app.include_router(drafts.router)
 app.include_router(evidence.router)
+app.include_router(hotspots.router)
 
 @app.get("/")
 def home():

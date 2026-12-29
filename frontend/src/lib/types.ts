@@ -399,4 +399,94 @@ export interface EscalationTimeline {
   reopen_count: number;
   human_intervention_required: boolean;
   escalations: EscalationEvent[];
+// Extension 06: recurring hotspots
+export type HotspotClass = "recurring" | "persistent_unrepaired" | "single_incident";
+
+export interface HotspotReport {
+  ref: string;
+  source: "live" | "history";
+  complaint_id: number | null;
+  category: string;
+  reported_on: string;
+  repaired_on: string | null;
+  status: string;
+  pincode: string | null;
+}
+
+export interface HotspotIncident {
+  number: number;
+  category: string;
+  category_name: string;
+  first_reported: string;
+  last_reported: string;
+  repaired_on: string | null;
+  report_count: number;
+  after_repair: boolean;
+  follows_incident: number | null;
+  days_after_repair: number | null;
+  note: string | null;
+  reports: HotspotReport[];
+}
+
+export interface Hotspot {
+  key: string;
+  area: { taluka: string; locality: string; pincodes: string[] };
+  group: string;
+  classification: HotspotClass;
+  categories: { code: string; name: string; incidents: number }[];
+  departments: string[];
+  incidents: HotspotIncident[];
+  incident_count: number;
+  report_count: number;
+  returns_after_repair: number;
+  median_days_to_return: number | null;
+  first_reported: string;
+  last_reported: string;
+  explanation: string;
+  hypothesis: { cause: string; inspection: string } | null;
+  confidence: { score: number; level: "low" | "medium" | "high"; factors: string[] } | null;
+  uncertainty: string[];
+  cases: string[];
+  inspection?: { id: number; status: InspectionStatus; proposed_at: string; reviewed_at: string | null } | null;
+}
+
+export interface HotspotList {
+  as_of: string;
+  lookback_days: number;
+  same_incident_days: number;
+  min_return_days: number;
+  link_days: number;
+  count: number;
+  hotspots: Hotspot[];
+}
+
+export type InspectionStatus = "proposed" | "approved" | "rejected";
+
+export interface Inspection {
+  id: number;
+  hotspot_key: string;
+  taluka: string;
+  locality: string;
+  category_codes: string[];
+  department_id: number | null;
+  department_name: string | null;
+  cause: string;
+  inspection: string;
+  confidence: number;
+  confidence_level: "low" | "medium" | "high";
+  evidence: { number: number; category: string; first_reported: string; repaired_on: string | null; after_repair: boolean; days_after_repair: number | null; cases: string[] }[];
+  uncertainty: string[];
+  status: InspectionStatus;
+  as_of: string;
+  proposed_at: string;
+  reviewed_at: string | null;
+  review_note: string | null;
+}
+
+export interface HotspotScan {
+  recurring: number;
+  proposed: number;
+  refreshed: number;
+  unchanged: number;
+  below_threshold: number;
 }
