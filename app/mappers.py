@@ -28,5 +28,8 @@ def to_complaint_response(complaint: Complaint, *, hidden=False) -> ComplaintRes
         sla_deadline=complaint.sla_deadline,
         resolved_at=complaint.resolved_at,
         escalated_at=complaint.escalated_at,
-        resolution_note=None if hidden else plain(complaint.resolution_note)
+        resolution_note=None if hidden else plain(complaint.resolution_note),
+        policy_version=complaint.policy_version,
+        missing_fields=list(complaint.missing_fields or []),
+        answers={} if hidden else dict(complaint.answers_json or {}),
     )

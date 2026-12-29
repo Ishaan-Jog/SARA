@@ -333,6 +333,10 @@ def validate_snapshot(
     return snap
 
 
+def _taluka_key(value: str | None) -> str:
+    return " ".join((value or "").lower().split())
+
+
 # ---------------------------------------------------------------- answer validation
 
 def validate_answer_value(field_def: dict[str, Any], value: Any) -> str | None:
@@ -391,25 +395,25 @@ def log_version_event(
     errors: list[PolicyError] | None = None,
     re_evaluated: int = 0,
 ) -> None:
-    """Record activation/rejection independently so rejected transactions still leave a log."""
-    with db.get_bind().engine.begin() as conn:
-        conn.execute(
-            text(
-                """
-                INSERT INTO policy_version_log
-                    (version, snapshot_hash, outcome, actor_id, errors, re_evaluated)
-                VALUES (:version, :hash, :outcome, :actor, CAST(:errors AS JSONB), :re_evaluated)
-                """
-            ),
-            {
-                "version": version,
-                "hash": snapshot_hash,
-                "outcome": outcome,
-                "actor": actor_id,
-                "errors": json.dumps([e.as_dict() for e in (errors or [])]),
-                "re_evaluated": re_evaluated,
-            },
-        )
+    """Record an activation, a repeat or a rejection in the caller's transaction, so the log
+    matches what was committed (an activation that fails leaves no "activated" entry)."""
+    db.execute(
+        text(
+            """
+            INSERT INTO policy_version_log
+                (version, snapshot_hash, outcome, actor_id, errors, re_evaluated)
+            VALUES (:version, :hash, :outcome, :actor, CAST(:errors AS JSONB), :re_evaluated)
+            """
+        ),
+        {
+            "version": version,
+            "hash": snapshot_hash,
+            "outcome": outcome,
+            "actor": actor_id,
+            "errors": json.dumps([e.as_dict() for e in (errors or [])]),
+            "re_evaluated": re_evaluated,
+        },
+    )
 
 
 def _sync_live_catalog(db: Session, snap: ParsedSnapshot) -> None:
@@ -584,7 +588,7 @@ def activate_snapshot(db: Session, snap: ParsedSnapshot, actor_id: int) -> dict[
         ))
     }
     cat_map = {c["category_id"]: c for c in snap.categories}
-    rule_map = {(lr["category_id"], lr["taluka"]): lr for lr in snap.local_rules}
+    rule_map = {(lr["category_id"], _taluka_key(lr["taluka"])): lr for lr in snap.local_rules}
     field_defs = {f["field_id"]: f for f in snap.fields}
 
     open_cases = db.execute(
@@ -612,7 +616,7 @@ def activate_snapshot(db: Session, snap: ParsedSnapshot, actor_id: int) -> dict[
         if cat_rule is None:
             continue
 
-        local = rule_map.get((ext_cid, case["taluka"]))
+        local = rule_map.get((ext_cid, _taluka_key(case["taluka"])))
         effective_ext_dept = local["department_id"] if local else cat_rule["responsible_department_id"]
         effective_sla_days = local["sla_days"] if local else cat_rule["sla_days"]
         extra_review = bool(local["require_review"]) if local else False
@@ -741,3 +745,65 @@ def activate_snapshot(db: Session, snap: ParsedSnapshot, actor_id: int) -> dict[
         "work_orders_queued": work_orders_queued,
         "missing_field_cases": missing_field_cases,
     }
+
+# ---------------------------------------------------------------- new complaints
+
+def active_routing(db: Session, external_category_id: str | None, taluka: str | None) -> dict[str, Any] | None:
+    """How the ACTIVE policy routes a new complaint: department, deadline in days, required
+    questions and whether a local rule asks for human review. None when no version is active
+    (V1 baseline) or the category is not in it, so creation keeps the catalog defaults."""
+    if not external_category_id:
+        return None
+    version = db.scalar(text("SELECT version FROM policy_versions WHERE is_active = TRUE"))
+    if not version:
+        return None
+    cat = db.execute(text("""
+        SELECT responsible_department_id, sla_days, required_fields
+        FROM policy_categories WHERE version = :v AND category_id = :c"""),
+        {"v": version, "c": external_category_id}).mappings().one_or_none()
+    if cat is None:
+        return None
+    rule = None
+    for r in db.execute(text("""
+            SELECT taluka, department_id, sla_days, require_review
+            FROM policy_local_rules WHERE version = :v AND category_id = :c"""),
+            {"v": version, "c": external_category_id}).mappings().all():
+        if _taluka_key(r["taluka"]) == _taluka_key(taluka):
+            rule = r
+            break
+    ext_dept = rule["department_id"] if rule else cat["responsible_department_id"]
+    dept_id = db.scalar(text("SELECT id FROM departments WHERE external_department_id = :d"), {"d": ext_dept})
+    if dept_id is None:
+        return None
+    return {
+        "version": version,
+        "department_id": dept_id,
+        "external_department_id": ext_dept,
+        "sla_days": rule["sla_days"] if rule else cat["sla_days"],
+        "required_fields": list(cat["required_fields"] or []),
+        "require_review": bool(rule["require_review"]) if rule else False,
+        "local_rule": rule is not None,
+    }
+
+
+def questions_for(db: Session, version: str | None, field_ids: list[str],
+                  invalid: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    """Prompts and answer rules for the given fields in a policy version."""
+    if not version or not field_ids:
+        return []
+    rows = db.execute(text("""
+        SELECT field_id, prompt, field_type, constraint_spec FROM policy_fields
+        WHERE version = :v AND field_id = ANY(:ids)"""), {"v": version, "ids": field_ids}).mappings().all()
+    by_id = {r["field_id"]: dict(r) for r in rows}
+    out = []
+    for fid in field_ids:
+        if fid in by_id:
+            q = by_id[fid]
+            if q["field_type"] == "enum":
+                q["choices"] = [c for c in q["constraint_spec"].split("|") if c]
+            elif q["field_type"] == "integer":
+                lo, hi = q["constraint_spec"].split("..")
+                q["min"], q["max"] = int(lo), int(hi)
+            q["error"] = (invalid or {}).get(fid)
+            out.append(q)
+    return out

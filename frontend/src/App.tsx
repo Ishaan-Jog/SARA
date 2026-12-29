@@ -22,6 +22,8 @@ const Duplicates = lazy(() => import("./pages/staff/Duplicates").then((m) => ({ 
 const AgentRuns = lazy(() => import("./pages/staff/AgentRuns").then((m) => ({ default: m.AgentRuns })));
 const Outbox = lazy(() => import("./pages/staff/Outbox").then((m) => ({ default: m.Outbox })));
 const EvidenceReviews = lazy(() => import("./pages/staff/EvidenceReviews").then((m) => ({ default: m.EvidenceReviews })));
+const LivePolicy = lazy(() => import("./pages/staff/LivePolicy").then((m) => ({ default: m.LivePolicy })));
+const Followups = lazy(() => import("./pages/staff/Followups").then((m) => ({ default: m.Followups })));
 const Hotspots = lazy(() => import("./pages/staff/Hotspots").then((m) => ({ default: m.Hotspots })));
 const Security = lazy(() => import("./pages/staff/Security").then((m) => ({ default: m.Security })));
 
@@ -57,6 +59,8 @@ export function App() {
         <Route path="outbox" element={<RequireRole roles={["admin"]}><Outbox /></RequireRole>} />
         <Route path="evidence" element={<RequireRole roles={["admin"]}><EvidenceReviews /></RequireRole>} />
         <Route path="hotspots" element={<Hotspots />} />
+        <Route path="followups" element={<Followups />} />
+        <Route path="policy" element={<RequireRole roles={["admin"]}><LivePolicy /></RequireRole>} />
         <Route path="security" element={<RequireRole roles={["admin"]}><Security /></RequireRole>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

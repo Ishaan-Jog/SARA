@@ -7,6 +7,7 @@ import { fmtDate, fmtDateTime } from "../../lib/format";
 import type { Complaint } from "../../lib/types";
 import { Button, ErrorNote, Spinner, StatusBadge, useLoad } from "../../components/ui";
 import { AuthImage } from "../../components/Evidence";
+import { FollowupReplies, MissingQuestions } from "../../components/CitizenExtras";
 
 /**
  * Timeline built only from fields the API returns. Stages a complaint has not
@@ -86,6 +87,9 @@ export function ComplaintDetail() {
               {actionError && <div className="mt-3"><ErrorNote message={actionError} /></div>}
             </section>
           )}
+
+          {(c.missing_fields?.length ?? 0) > 0 && c.status !== "Closed" && <MissingQuestions complaintId={c.id} onSaved={() => { setDone(t("q_saved")); reload(); }} />}
+          <FollowupReplies complaintId={c.id} />
 
           <CitizenPhotos complaintId={c.id} canAdd={c.status !== "Closed"} />
 

@@ -1,7 +1,8 @@
 import type {
   AgentRun, Analysis, EvidenceBundle, EvidencePhoto, EvidenceReview, AuditLog, Category, Complaint, ComplaintCreate, ComplaintStatus, DecisionResult,
   Department, DuplicateProposal, Incident, NotificationRow, Preview, ProcessResult, ReviewItem,
-  ComplaintTask, Hotspot, HotspotList, HotspotScan, Inspection, InspectionStatus, SecurityEvent, SlaAlert, SlaAssessment, TaskStatus, Transcription, User, WebhookRow,
+  ComplaintTask, Followup, FollowupReason, FollowupScan, PolicyActivation, PolicyHistoryRow, PolicyLogRow, PolicyQuestion,
+  PolicyVersionRow, SavedDraft, Hotspot, HotspotList, HotspotScan, Inspection, InspectionStatus, SecurityEvent, SlaAlert, SlaAssessment, TaskStatus, Transcription, User, WebhookRow,
 } from "./types";
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") || "http://127.0.0.1:8000";
@@ -9,7 +10,7 @@ const TOKEN_KEY = "sara.token";
 
 /** An API failure with the server's own message (FastAPI `detail`). */
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public body: unknown = null) {
     super(message);
   }
 }
@@ -57,7 +58,7 @@ async function request<T>(path: string, init: RequestInit & { json?: unknown } =
       setToken(null);
       onUnauthorized();
     }
-    throw new ApiError(response.status, messageFrom(response.status, data));
+    throw new ApiError(response.status, messageFrom(response.status, data), data);
   }
   return data as T;
 }
@@ -188,6 +189,41 @@ export const api = {
     request<ComplaintTask>(`/tasks/${taskId}/status`, { method: "PATCH", json: { status } }),
   transferTask: (taskId: number, to_department_id: number, reason: string) =>
     request<ComplaintTask>(`/tasks/${taskId}/transfer`, { method: "POST", json: { to_department_id, reason } }),
+
+  // extension 05: drafts, retried submission and follow-ups
+  drafts: () => request<{ drafts: SavedDraft[] }>("/drafts").then((r) => r.drafts),
+  draft: (id: string) => request<SavedDraft>(`/drafts/${id}`),
+  createDraft: (id: string, payload: Record<string, unknown>) =>
+    request<SavedDraft>("/drafts", { method: "POST", json: { draft_id: id, payload } }),
+  updateDraft: (id: string, payload: Record<string, unknown>) =>
+    request<SavedDraft>(`/drafts/${id}`, { method: "PATCH", json: { payload } }),
+  discardDraft: (id: string) => request<{ id: string; status: string }>(`/drafts/${id}/discard`, { method: "POST" }),
+  submitDraft: (id: string, idempotencyKey: string) =>
+    request<Complaint>(`/drafts/${id}/submit`, { method: "POST", headers: { "Idempotency-Key": idempotencyKey } }),
+  myFollowups: () => request<{ followups: Followup[] }>("/followups/mine").then((r) => r.followups),
+  replyFollowup: (complaintId: number, message: string) =>
+    request<{ closed_followups: number }>(`/followups/${complaintId}/answered`, { method: "POST", json: { message } }),
+  followups: (complaintId?: number) => request<{ followups: Followup[] }>(`/followups${q({ complaint_id: complaintId })}`).then((r) => r.followups),
+  createFollowup: (payload: { complaint_id: number; reason: FollowupReason; urgent: boolean; wait_hours: number; max_reminders?: number }) =>
+    request<Followup>("/followups", { method: "POST", json: payload }),
+  scanFollowups: (as_of?: string) => request<FollowupScan>("/followups/scan", { method: "POST", json: { as_of: as_of || undefined } }),
+
+  // extension 01: live policy
+  activePolicy: () => request<{ version: string; summary: PolicyVersionRow["summary"]; activated_at?: string }>("/policy/active"),
+  policyVersions: () => request<{ versions: PolicyVersionRow[]; log: PolicyLogRow[] }>("/policy/versions"),
+  checkPolicy: (version: string, files: Record<string, File>, activate: boolean) => {
+    const form = new FormData();
+    for (const [field, file] of Object.entries(files)) form.append(field, file);
+    return request<PolicyActivation & { valid?: boolean; counts?: PolicyVersionRow["summary"] }>(
+      `/policy/versions/${encodeURIComponent(version)}/${activate ? "activate" : "validate"}`, { method: "POST", body: form });
+  },
+  policyHistory: (complaintId: number) =>
+    request<{ history: PolicyHistoryRow[] }>(`/complaints/${complaintId}/policy-history`).then((r) => r.history),
+  questions: (complaintId: number) =>
+    request<{ policy_version: string | null; questions: PolicyQuestion[]; answers: Record<string, unknown> }>(`/complaints/${complaintId}/questions`),
+  saveAnswers: (complaintId: number, answers: Record<string, unknown>) =>
+    request<{ ready: boolean; missing_fields: string[]; invalid_fields: Record<string, string> }>(
+      `/complaints/${complaintId}/answers`, { method: "PATCH", json: { answers } }),
 
   // extension 06: recurring hotspots
   hotspots: (params: { lookback_days?: number; include_single?: boolean; include_unrepaired?: boolean; include_history?: boolean; as_of?: string; taluka?: string; locality?: string }) =>

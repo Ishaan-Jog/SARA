@@ -9,16 +9,18 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import text
 
-from app import services
+from app import crud, services
 from app.authorization import authorize
 from app.database import DatabaseSession, write_transaction
 from app.policy_updates import (
     PolicyValidationError,
     activate_snapshot,
     log_version_event,
+    questions_for,
     validate_answers,
     validate_snapshot,
 )
+from app.followups import mark_followups_answered
 from app.security import CurrentUser
 
 router = APIRouter(tags=["Live Policy (Extension 01)"])
@@ -173,9 +175,10 @@ def activate_policy_version(
         snap = validate_snapshot(version, **bundle)
     except PolicyValidationError as exc:
         active = db.scalar(text("SELECT version FROM policy_versions WHERE is_active = TRUE")) or "V1"
-        log_version_event(
-            db, version=version, outcome="rejected", actor_id=user.id, errors=exc.errors,
-        )
+        with write_transaction(db):  # nothing else is written: only the rejection is recorded
+            log_version_event(
+                db, version=version, outcome="rejected", actor_id=user.id, errors=exc.errors,
+            )
         return JSONResponse(
             status_code=422,
             content={
@@ -205,6 +208,19 @@ def complaint_policy_history(db: DatabaseSession, user: CurrentUser, complaint_i
         {"cid": complaint_id},
     ).mappings().all()
     return {"complaint_id": complaint_id, "history": [dict(r) for r in rows]}
+
+
+@router.get("/complaints/{complaint_id}/questions")
+def complaint_questions(db: DatabaseSession, user: CurrentUser, complaint_id: int = Path(gt=0)):
+    """The extra questions the active policy still needs answered for this complaint."""
+    complaint = services.find_complaint(db, complaint_id, user)
+    pending = list(complaint.missing_fields or []) + [f for f in (complaint.invalid_fields or {}) if f not in (complaint.missing_fields or [])]
+    return {
+        "complaint_id": complaint.id,
+        "policy_version": complaint.policy_version,
+        "questions": questions_for(db, complaint.policy_version, pending, complaint.invalid_fields or {}),
+        "answers": complaint.answers_json or {},
+    }
 
 
 @router.patch("/complaints/{complaint_id}/answers")
@@ -256,6 +272,13 @@ def update_complaint_answers(
                 "invalid": json.dumps(invalid),
             },
         )
+        ready = not missing and not invalid
+        if ready:
+            # Answering the questions is the citizen's reply to a "missing information" follow-up.
+            mark_followups_answered(db, complaint.id, reason="missing_info")
+        crud.add_audit(db, complaint.id, f"Answers updated ({', '.join(sorted(data.answers))}); "
+                       + ("all required details given." if ready else f"still missing: {', '.join(missing + list(invalid))}"),
+                       services.actor_name(user))
         return {
             "complaint_id": complaint.id,
             "policy_version": active,

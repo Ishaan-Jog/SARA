@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
-import { Check, Copy, Pencil, RotateCcw, Send, ShieldCheck, Sparkles } from "lucide-react";
-import { api } from "../../lib/api";
+import { Link, useSearchParams } from "react-router-dom";
+import { Check, CloudOff, Copy, Pencil, RotateCcw, Send, ShieldCheck, Sparkles } from "lucide-react";
+import { api, ApiError } from "../../lib/api";
+import { useAuth } from "../../lib/auth";
+import { addPending, isOffline, newId, onPendingSent, removePending, sendPending, type PendingSubmission } from "../../lib/pending";
 import { useI18n, type Lang, type TKey } from "../../lib/i18n";
 import { ListenButton } from "../../components/ListenButton";
 import { parseAnswer, type PlaceField } from "../../lib/parseAnswer";
@@ -39,6 +41,14 @@ export function Report() {
   const [created, setCreated] = useState<Complaint | null>(null);
   const nextId = useRef(1);
   const listEnd = useRef<HTMLDivElement>(null);
+  // Extension 05: the unfinished report is saved on the server as the citizen talks.
+  const username = useAuth().user?.username ?? "citizen";
+  const [params, setParams] = useSearchParams();
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const draftCreated = useRef(false);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "offline">("idle");
+  const [queued, setQueued] = useState<PendingSubmission | null>(null);
+  const [retrying, setRetrying] = useState(false);
 
   const [categories, departments] = catalog.data ?? [[], []] as [Category[], Department[]];
   const pickable = useMemo(() => {
@@ -96,6 +106,69 @@ export function Report() {
           urgency: details.urgency,
         }
       : null;
+
+  // Everything needed to resume this conversation later, plus the fields a draft checks.
+  const snapshot = (): Record<string, unknown> => ({
+    messages: messages.map((m) => ({ from: m.from, text: m.text, lang: m.lang })),
+    answers, skipped: [...skipped], asking, preview,
+    title: details.title, description: details.description, category_code: details.category_code,
+    locality: details.locality, taluka: details.taluka, pincode: details.pincode, urgency: details.urgency,
+    report_id: preview?.report_id ?? null,
+  });
+
+  // Resume a saved draft (/report?draft=...).
+  useEffect(() => {
+    const id = params.get("draft");
+    if (!id) return;
+    api.draft(id).then((d) => {
+      if (d.status !== "draft") { setNotice({ text: t("resume_missing"), tone: "error" }); return; }
+      const p = d.payload as Record<string, unknown>;
+      const saved = (p.messages as { from: Msg["from"]; text: string; lang?: Lang }[] | undefined) ?? [];
+      const again = p.asking as FieldKey | null | undefined;
+      // The question SARA was asking is asked again after the welcome, not twice.
+      const kept = again && saved.length && saved[saved.length - 1].from === "sara" ? saved.slice(0, -1) : saved;
+      const restored: Msg[] = kept.map((m) => ({ id: nextId.current++, from: m.from, text: m.text, at: new Date(), lang: m.lang ?? lang }));
+      restored.push({ id: nextId.current++, from: "sara", text: t("resume_welcome"), at: new Date(), lang });
+      if (again) restored.push({ id: nextId.current++, from: "sara", text: t(ASK[again]), at: new Date(), lang });
+      setMessages(restored.length > 1 ? restored : messages);
+      setAnswers((p.answers as Answers) ?? {});
+      setSkipped(new Set((p.skipped as FieldKey[]) ?? []));
+      setPreview((p.preview as Preview | null) ?? null);
+      setAsking(again ?? null);
+      setDraftId(d.id);
+      draftCreated.current = true;
+      setSaveState("saved");
+    }).catch(() => setNotice({ text: t("resume_missing"), tone: "error" }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Autosave a moment after each change, once the citizen has said something.
+  useEffect(() => {
+    if (created || queued || !messages.some((m) => m.from === "citizen")) return;
+    const timer = window.setTimeout(async () => {
+      const id = draftId ?? newId();
+      if (!draftId) setDraftId(id);
+      setSaveState("saving");
+      try {
+        if (!draftCreated.current) {
+          await api.createDraft(id, snapshot());
+          draftCreated.current = true;
+        } else {
+          await api.updateDraft(id, snapshot());
+        }
+        setSaveState("saved");
+      } catch (e) {
+        setSaveState(isOffline(e) ? "offline" : "idle");
+      }
+    }, 1200);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, answers, skipped, preview]);
+
+  // A report waiting for a connection was sent (from the banner or a retry here).
+  useEffect(() => onPendingSent((id, complaint) => {
+    if (queued && id === queued.draftId) { setQueued(null); setCreated(complaint); }
+  }), [queued]);
 
   function askNext(nextMissing: FieldKey[]) {
     const next = nextMissing[0] ?? null;
@@ -171,12 +244,39 @@ export function Report() {
     if (!preview || !payload) return;
     setSubmitting(true);
     setError(null);
+    // Written to this device first, then sent with a fixed Idempotency-Key: if the
+    // connection drops, the same request is retried later and makes one complaint.
+    const item: PendingSubmission = {
+      draftId: draftId ?? newId(), key: newId(), title: payload.title, queuedAt: new Date().toISOString(), attempts: 0,
+      payload: { ...snapshot(), ...payload, report_id: preview.report_id },
+    };
+    addPending(username, item);
     try {
-      setCreated(await api.confirm(preview.report_id, payload));
+      setCreated(await sendPending(username, item));
+      if (params.get("draft")) setParams({}, { replace: true });
     } catch (err) {
-      setError((err as Error).message);
+      if (isOffline(err)) {
+        setQueued(item);
+      } else {
+        removePending(username, item.draftId);
+        setError((err as Error).message);
+      }
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function retryQueued() {
+    if (!queued) return;
+    setRetrying(true);
+    try {
+      const complaint = await sendPending(username, queued);
+      setQueued(null);
+      setCreated(complaint);
+    } catch (err) {
+      if (!isOffline(err)) setError(err instanceof ApiError ? err.message : String(err));
+    } finally {
+      setRetrying(false);
     }
   }
 
@@ -190,8 +290,14 @@ export function Report() {
     setEditing(false);
     setError(null);
     setNotice(null);
+    setDraftId(null);
+    draftCreated.current = false;
+    setSaveState("idle");
+    setQueued(null);
+    if (params.get("draft")) setParams({}, { replace: true });
   }
 
+  if (queued) return <Waiting item={queued} busy={retrying} onRetry={retryQueued} error={error} />;
   if (created) return <Success complaint={created} categoryName={details.category?.name ?? created.category_code ?? ""} onAnother={reset} />;
 
   const urgencyLabels: TKey[] = ["urgency_1", "urgency_2", "urgency_3", "urgency_4", "urgency_5"];
@@ -199,7 +305,14 @@ export function Report() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-8">
       <div className="mb-5 flex items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold text-navy">{t("chat_title")}</h1>
+        <div>
+          <h1 className="text-3xl font-bold text-navy">{t("chat_title")}</h1>
+          {saveState !== "idle" && (
+            <p role="status" className={`mt-1 text-sm ${saveState === "offline" ? "text-warning" : "text-muted"}`}>
+              {saveState === "saving" ? t("draft_saving") : saveState === "saved" ? t("draft_saved") : t("draft_offline")}
+            </p>
+          )}
+        </div>
         {messages.length > 1 && (
           <Button variant="ghost" size="sm" onClick={reset}><RotateCcw className="size-4" aria-hidden /> {t("chat_clear")}</Button>
         )}
@@ -421,6 +534,22 @@ function Success({ complaint, categoryName, onAnother }: { complaint: Complaint;
           <Link to={`/my/${complaint.id}`} className="inline-flex h-11 items-center rounded-lg bg-primary px-5 font-semibold text-white hover:bg-primary-dark">{t("track")}</Link>
           <Button variant="secondary" onClick={onAnother}>{t("report_another")}</Button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function Waiting({ item, busy, onRetry, error }: { item: PendingSubmission; busy: boolean; onRetry: () => void; error: string | null }) {
+  const { t } = useI18n();
+  return (
+    <div className="mx-auto max-w-xl px-4 py-14">
+      <div className="rounded-[var(--radius-panel)] border border-line bg-white p-7" role="status">
+        <span className="flex size-12 items-center justify-center rounded-full bg-warning-soft text-warning"><CloudOff className="size-6" aria-hidden /></span>
+        <h1 className="mt-4 text-2xl font-bold text-navy" tabIndex={-1} ref={(el) => el?.focus()}>{t("pending_title")}</h1>
+        <p className="mt-3">{t("pending_body")}</p>
+        <p className="mt-3 rounded-md bg-page px-3 py-2 font-medium">{item.title}</p>
+        {error && <div className="mt-3"><ErrorNote message={error} /></div>}
+        <div className="mt-6"><Button onClick={onRetry} busy={busy}>{t("pending_try")}</Button></div>
       </div>
     </div>
   );

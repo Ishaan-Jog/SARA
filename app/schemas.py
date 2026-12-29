@@ -117,6 +117,10 @@ class ComplaintResponse(ComplaintBase):
     resolved_at: datetime | None
     escalated_at: datetime | None
     resolution_note: str | None
+    # Extension 01: the policy version applied and the questions still unanswered.
+    policy_version: str | None = None
+    missing_fields: list[str] = []
+    answers: dict = {}
 
 
 class StatusUpdate(BaseModel):
