@@ -13,6 +13,9 @@ GRANT CONNECT ON DATABASE sara_test TO sara_tester;
 \i /bootstrap/schema.sql
 \i /bootstrap/dev.sql
 \i /bootstrap/views.sql
+\i /migrations/008_policy_catalog.sql
+\i /migrations/009_sla_intelligence.sql
+\i /migrations/010_orchestration.sql
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO sara_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_app;
 
@@ -20,5 +23,8 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_app;
 \i /bootstrap/schema.sql
 \i /bootstrap/test.sql
 \i /bootstrap/views.sql
+\i /migrations/008_policy_catalog.sql
+\i /migrations/009_sla_intelligence.sql
+\i /migrations/010_orchestration.sql
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO sara_tester;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_tester;

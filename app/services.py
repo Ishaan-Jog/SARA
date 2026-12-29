@@ -4,6 +4,9 @@ from app import crud
 from app.database import write_transaction
 from app.models import User, Complaint
 from app.mappers import to_complaint_response
+from app import policy
+from app.ai.vector_store import calculate_source_hash, prepare_complaint_text
+from app.orchestration import actions, jobs
 from app.schemas import (
     ComplaintCreate,
     ComplaintStatus,
@@ -24,7 +27,8 @@ OFFICER_TRANSITIONS = {
     "Assigned": {"In Progress"},
     "In Progress": {"Resolved"},
     "Resolved": set(),
-    "Reopened": {"In Progress"}
+    "Reopened": {"In Progress"},
+    "Closed": set()
 }
 
 
@@ -151,6 +155,30 @@ def register_complaint(
             "SYSTEM"
         )
 
+        # Deterministic policy decision + durable analysis job, in the same
+        # transaction: a saved complaint always has both.
+        decision = policy.decide_for_complaint(
+            db,
+            complaint,
+            confidence=data.intake_confidence,
+            model_sensitive_hint=data.intake_sensitive_hint
+        )
+
+        crud.add_audit(
+            db,
+            complaint.id,
+            f"Policy: {decision.queue} ({decision.reason_code})",
+            "SYSTEM:policy"
+        )
+
+        jobs.enqueue_run(
+            db,
+            complaint.id,
+            calculate_source_hash(
+                prepare_complaint_text(complaint.title, complaint.description)
+            )
+        )
+
         response = to_complaint_response(complaint)
 
     return response
@@ -232,10 +260,79 @@ def reopen_complaint(
             actor_name(user)
         )
 
+        notify_department(db, complaint, "work_order.reopened", "Citizen disputed the resolution")
+
         db.flush()
         response = to_complaint_response(complaint)
 
     return response
+
+
+def confirm_resolution(
+    db: Session,
+    complaint_id: int,
+    user: User
+):
+    """Citizen confirms a resolution. Closure always needs this human step."""
+    require_role(user, "citizen")
+
+    with write_transaction(db):
+
+        complaint = find_complaint(
+            db, complaint_id, user, lock=True
+        )
+
+        if complaint.status != "Resolved":
+            raise ServiceError(
+                409,
+                "Only resolved complaints can be confirmed"
+            )
+
+        complaint.status = "Closed"
+
+        crud.add_audit(
+            db,
+            complaint.id,
+            "Resolution confirmed by citizen; complaint closed",
+            actor_name(user)
+        )
+
+        notify_department(db, complaint, "work_order.closed", "Citizen confirmed the resolution")
+
+        db.flush()
+        response = to_complaint_response(complaint)
+
+    return response
+
+
+def notify_department(db: Session, complaint: Complaint, event: str, reason: str):
+    """Queue a mock work-order webhook and a department-queue notification."""
+    rules = (
+        policy.load_category_rules(db, complaint.category_id)
+        if complaint.category_id else None
+    )
+    stamp = datetime.now(timezone.utc).isoformat()
+
+    actions.enqueue_webhook(
+        db,
+        complaint.id,
+        mock_webhook_id=actions.department_webhook_id(
+            db, complaint.department_id,
+            rules.external_department_id if rules else None
+        ),
+        event=event,
+        payload={"complaint_id": complaint.id, "reason": reason},
+        dedupe_key=f"{event}:{complaint.id}:{stamp}"
+    )
+
+    actions.enqueue_notification(
+        db,
+        complaint.id,
+        audience="department_queue",
+        template=event,
+        payload={"complaint_id": complaint.id, "reason": reason},
+        dedupe_key=f"notify:{event}:{complaint.id}:{stamp}"
+    )
 
 
 def escalate_overdue(

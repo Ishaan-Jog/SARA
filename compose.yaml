@@ -20,6 +20,7 @@ services:
       - pgdata:/var/lib/postgresql
       - ./docker/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
       - ./docker:/bootstrap:ro
+      - ./sql:/migrations:ro
     healthcheck:
       test: ["CMD-SHELL", "PGPASSWORD=$$TEST_PASSWORD psql -h 127.0.0.1 -U sara_tester -d sara_test -Atc 'SELECT count(*) FROM public.categories' | grep -qx 6"]
       interval: 3s
