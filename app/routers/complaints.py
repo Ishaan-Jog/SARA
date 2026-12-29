@@ -103,6 +103,22 @@ def reopen_complaint(
     )
 
 
+@router.post(
+    "/{complaint_id}/confirm-resolution",
+    response_model=ComplaintResponse
+)
+def confirm_resolution(
+    complaint_id: ComplaintID,
+    db: DatabaseSession,
+    user: CurrentUser
+):
+    """Citizen confirms the fix; the complaint becomes Closed.
+    To dispute instead, use POST /complaints/{id}/reopen."""
+    return services.confirm_resolution(
+        db, complaint_id, user
+    )
+
+
 @router.get(
     "/{complaint_id}/audit-logs",
     response_model=list[AuditLogResponse]
