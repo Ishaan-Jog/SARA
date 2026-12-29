@@ -1,0 +1,120 @@
+# SARA team setup
+
+Each developer runs the API and PostgreSQL 19 with pgvector 1.0.0 in Docker. Start with an independent local database. For a live team database, complete section 2 once and section 3 on each laptop. The API stays on your own machine in both modes.
+
+## 1. Everyone — first local run
+
+Install Git, Python 3.10+ for the setup script and [Docker Desktop](https://docs.docker.com/desktop/) with Linux containers. Start Docker Desktop. Run commands from the repository root in PowerShell. On macOS/Linux use python3 if needed.
+
+1. Once the setup files are pushed, clone the repository. Skip this if you already have the checkout.
+
+~~~powershell
+git clone https://github.com/Ishaan-Jog/SARA.git
+cd SARA
+~~~
+
+2. Generate private credentials **once**. Skip if .env.docker exists. The script refuses to overwrite it. Keep your original .env for native Python. Docker uses a separate file.
+
+~~~powershell
+python docker/setup.py
+~~~
+
+3. Optional — enter your own OPENAI_API_KEY in .env.docker for live AI features. The API can start and the tests can run without it. Keep the embedding model and 1536 dimensions aligned with the schema. Keep .env, .env.docker and .env.shared private. Share the templates through Git. Avoid posting expanded Compose configuration or logs containing credentials.
+
+4. Build, start and verify.
+
+~~~powershell
+docker compose --env-file .env.docker up -d --build --wait
+docker compose --env-file .env.docker ps
+docker compose --env-file .env.docker run --rm tests
+~~~
+
+Open [health](http://127.0.0.1:8000/health) and [Swagger UI](http://127.0.0.1:8000/docs). Expect running and connected. For a port conflict, change API_PORT or LOCAL_DB_PORT in .env.docker and repeat the start command. Leave the internal database port at 5432.
+
+5. Optional — load the bundled mock history once per empty development database. This imports 800 example grievances into the demo tables. It does not generate paid embeddings. Skip if already loaded.
+
+~~~powershell
+docker compose --env-file .env.docker exec api python -m app.ai.history_ingest
+~~~
+
+6. Optional — create staff interactively. Choose your own usernames and enter passwords at the prompts.
+
+~~~powershell
+docker compose --env-file .env.docker exec api python -m app.create_staff team_admin admin
+docker compose --env-file .env.docker exec api python -m app.create_staff water_officer officer --department "Water Supply"
+~~~
+
+For pgAdmin or PyCharm, connect to 127.0.0.1 on port 55432 with database sara, user sara_app and LOCAL_PASSWORD from .env.docker. Your existing native PostgreSQL server on port 5432 is separate. Docker ports bind to loopback. Do not forward them on your router.
+
+## 2. Team lead — provision one live development database
+
+1. Choose a managed PostgreSQL 19 provider such as [Neon](https://neon.com/docs/postgresql/postgres-version-support). Create a development project and an **empty** database named sara. Choose a direct endpoint with a publicly trusted TLS certificate. Restrict access to team IPs where supported. Keep the owner password private.
+2. In the provider SQL editor, check extension availability with the query below. Use a provider with vector support, ideally version 1.0.0 for parity. The setup script installs it. Confirm the setup account can create roles and extensions.
+
+~~~sql
+SELECT version();
+SELECT default_version FROM pg_available_extensions WHERE name = 'vector';
+~~~
+
+3. Install the PostgreSQL 19 client tools if needed. From the repo root use psql with the provider's direct host, owner and port. Replace the uppercase placeholders. Enter the password when prompted. For providers using a private CA, use their trusted CA file in place of system.
+
+~~~powershell
+psql "host=YOUR_HOST port=5432 dbname=sara user=YOUR_OWNER sslmode=verify-full sslrootcert=system" -W -f docker/shared.sql
+~~~
+
+The script runs once in a transaction, creates the tables, views, four categories and a developer group. It does not copy local accounts, complaints, backups or vectors. Use a dedicated project since the group is cluster-wide. Do not apply the older incremental SQL scripts on top of this baseline.
+
+4. Open an owner session and create an individual login for each developer, including yourself. Replace sara_alex consistently. Use the SQL command here to avoid provider dashboard roles with elevated privileges.
+
+~~~powershell
+psql "host=YOUR_HOST port=5432 dbname=sara user=YOUR_OWNER sslmode=verify-full sslrootcert=system" -W
+~~~
+
+~~~sql
+CREATE ROLE sara_alex LOGIN;
+GRANT sara_developer TO sara_alex;
+GRANT CONNECT ON DATABASE sara TO sara_alex;
+\password sara_alex
+\q
+~~~
+
+5. Send each person their own credentials through a password manager. The group has read and write access to application data, including account hashes. Use synthetic development data only. To revoke a departing member's future logins, run ALTER ROLE sara_alex NOLOGIN and terminate any existing sessions through the provider. Review grants when adding new tables.
+6. After connecting via section 3, the lead can run the history import and staff commands from section 1 once against the shared API. Confirm the active target first. All teammates will see the records.
+
+## 3. Everyone — switch the API to the shared database
+
+1. Complete section 1. Copy the template once.
+
+~~~powershell
+Copy-Item docker/shared.env.example .env.shared
+~~~
+
+2. Edit .env.shared with the direct hostname only, port, database, personal username and password. Use the raw password inside single quotes. Leave .env.docker in place. Each API signs its own tokens. Log in separately on each laptop.
+
+3. Start the shared configuration. Only the API receives remote credentials. PostgreSQL verifies the server certificate and hostname. Keep verification enabled.
+
+~~~powershell
+docker compose --env-file .env.docker --env-file .env.shared -f compose.yaml -f compose.shared.yaml up -d --build --wait
+docker compose --env-file .env.docker exec api python -c "from app.database import engine; print(engine.url.host, engine.url.database)"
+~~~
+
+Check the printed host and [health](http://127.0.0.1:8000/health). Register a synthetic citizen through Swagger UI and ask a teammate to confirm the same username appears in the shared database. Their API should use the same host and database. Changes are live. Local and hosted databases never sync automatically.
+
+4. Run tests with the local command below, even while the API uses the shared database. To switch back, rerun the local start command from section 1. Use the full shared start command each time you rebuild in shared mode.
+
+## 4. Everyday commands
+
+~~~powershell
+# Rebuild tests after source edits. The test service uses only local sara_test.
+docker compose --env-file .env.docker run --build --rm tests
+
+# Inspect startup errors locally
+docker compose --env-file .env.docker logs --tail 50 api db
+
+# Stop the stack and keep database files
+docker compose --env-file .env.docker down
+~~~
+
+Source code is copied at build time. Rebuild after pulling changes. Docker initializes the named volume only on first start. Changing passwords in .env.docker does not rotate existing database passwords. Keep the file safe. Avoid deleting the volume to fix an error. Back up data first and apply explicit migrations to existing databases.
+
+The baseline mirrors the original SARA development schema and its four-category catalog. The separate test database has six categories and different constraints to match the original integration fixtures. Test credentials cannot connect to Docker's sara database. Native pytest still expects a local PostgreSQL server.
