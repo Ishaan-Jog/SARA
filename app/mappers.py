@@ -1,11 +1,12 @@
+from app.ai.guard import plain
 from app.models import Complaint
 from app.schemas import ComplaintResponse, Location
 
-def to_complaint_response(complaint: Complaint) -> ComplaintResponse:
+def to_complaint_response(complaint: Complaint, *, hidden=False) -> ComplaintResponse:
     return ComplaintResponse(
         id=complaint.id,
-        title=complaint.title,
-        description=complaint.description,
+        title="Protected report" if hidden else plain(complaint.title),
+        description="Restricted content" if hidden else plain(complaint.description),
 
         category_code=(
             complaint.category.code
@@ -16,9 +17,9 @@ def to_complaint_response(complaint: Complaint) -> ComplaintResponse:
         department=complaint.department.name,
 
         location=Location(
-            locality=complaint.locality,
-            taluka=complaint.taluka,
-            pincode=complaint.pincode
+            locality="Private" if hidden else plain(complaint.locality),
+            taluka="Private" if hidden else plain(complaint.taluka),
+            pincode=None if hidden else complaint.pincode
         ),
 
         urgency=complaint.urgency,
@@ -27,5 +28,5 @@ def to_complaint_response(complaint: Complaint) -> ComplaintResponse:
         sla_deadline=complaint.sla_deadline,
         resolved_at=complaint.resolved_at,
         escalated_at=complaint.escalated_at,
-        resolution_note=complaint.resolution_note
+        resolution_note=None if hidden else plain(complaint.resolution_note)
     )

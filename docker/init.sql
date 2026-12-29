@@ -15,6 +15,7 @@ GRANT CONNECT ON DATABASE sara_test TO sara_tester;
 \i /bootstrap/views.sql
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO sara_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_app;
+\i /bootstrap/security.sql
 
 \connect sara_test
 \i /bootstrap/schema.sql
@@ -22,3 +23,5 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_app;
 \i /bootstrap/views.sql
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO sara_tester;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_tester;
+
+\i /bootstrap/security.sql

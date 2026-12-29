@@ -78,6 +78,7 @@ class Category(Base):
 
 
 class Complaint(Base):
+    restricted: Mapped[bool] = mapped_column(default=False)
     __tablename__ = "complaints"
 
     id: Mapped[int] = mapped_column(

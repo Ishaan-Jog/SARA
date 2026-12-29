@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.schemas import ComplaintCreate
 
 CategoryCode = Literal[
@@ -46,3 +46,8 @@ class IntakeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     text: str = Field(min_length=1, max_length=3000)
+
+    @field_validator("text")
+    @classmethod
+    def postgres_text(cls, value):
+        return value.replace("\x00", "\ufffd")
