@@ -37,9 +37,12 @@ TEST_PASSWORD = "testing-only-password-123"
 @pytest.fixture
 def test_env():
 
-    if engine.url.host not in (
-        "localhost", "127.0.0.1", "::1"
-    ):
+    docker_test = (
+        engine.url.host == "db"
+        and engine.url.database == "sara_test"
+        and engine.url.username == "sara_tester"
+    )
+    if not docker_test and engine.url.host not in ("localhost", "127.0.0.1", "::1"):
         raise RuntimeError(
             "Integration tests require local PostgreSQL"
         )

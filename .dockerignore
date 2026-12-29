@@ -1,0 +1,12 @@
+**
+!requirements.txt
+!app/
+!app/**
+!tests/
+!tests/**
+!main.py
+!data/
+!data/*.csv
+**/__pycache__/
+**/*.pyc
+**/.env*

@@ -1,0 +1,24 @@
+\set ON_ERROR_STOP on
+\getenv app_password LOCAL_PASSWORD
+\getenv test_password TEST_PASSWORD
+CREATE ROLE sara_app LOGIN PASSWORD :'app_password';
+CREATE ROLE sara_tester LOGIN PASSWORD :'test_password';
+CREATE DATABASE sara_test;
+REVOKE CONNECT ON DATABASE sara FROM PUBLIC;
+REVOKE CONNECT ON DATABASE sara_test FROM PUBLIC;
+GRANT CONNECT ON DATABASE sara TO sara_app;
+GRANT CONNECT ON DATABASE sara_test TO sara_tester;
+
+\connect sara
+\i /bootstrap/schema.sql
+\i /bootstrap/dev.sql
+\i /bootstrap/views.sql
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO sara_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_app;
+
+\connect sara_test
+\i /bootstrap/schema.sql
+\i /bootstrap/test.sql
+\i /bootstrap/views.sql
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO sara_tester;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_tester;
