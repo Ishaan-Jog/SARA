@@ -26,7 +26,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from app import policy
+from app import observability, policy
 from app.ai.case_memory import CaseMemoryRequest, RecommendationDraft
 from app.ai.case_retriever import CategoryPolicy, RetrievedCase, get_category_policy, retrieve_cases
 from app.ai.incident_service import IncidentError, create_proposals, find_candidates
@@ -101,51 +101,89 @@ def _decision_from_row(row: dict) -> policy.PolicyDecision:
 # ---------------------------------------------------------------- analyses (read-only)
 
 def _case_memory(deps, complaint_id, rules, embedding, source_text) -> dict:
+    category = rules.external_category_id if rules else None
+    with observability.observe("case-memory", as_type="retriever",
+                               input={"category_id": category, "top_k": 5, "min_similarity": 0.45}) as span:
+        result = _case_memory_inner(deps, rules, embedding, source_text)
+        observability.record(span, output={k: v for k, v in result.items() if k != "steps"},
+                             metadata={"retrieved": [c["grievance_id"] for c in result.get("evidence", [])]})
+        result.pop("evidence", None)
+        return result
+
+
+def _case_memory_inner(deps, rules, embedding, source_text) -> dict:
     if rules is None or not rules.external_category_id:
         return {"status": "skipped", "reason": "UNMAPPED_CATEGORY"}
     with deps.session_factory() as db:
         historical_policy = get_category_policy(db, rules.external_category_id)
         cases = retrieve_cases(db=db, query_embedding=embedding, category_id=rules.external_category_id,
                                top_k=5, min_similarity=0.45)
+    evidence = [{"grievance_id": c.grievance_id, "similarity": round(c.similarity, 4)} for c in cases]
     if not cases:
-        return {"status": "insufficient_evidence", "steps": [], "source_ids": [], "cases": 0}
+        return {"status": "insufficient_evidence", "steps": [], "source_ids": [], "cases": 0, "evidence": []}
     request = CaseMemoryRequest(text=source_text[:3000], category_id=rules.external_category_id,
                                 language="unknown")
-    draft = deps.recommend(request, historical_policy, cases)  # validates every citation
-    steps = [s.model_dump() for s in draft.steps]
+    with observability.observe("case-memory-recommendation", as_type="generation", model=deps.chat_model,
+                               input={"category_id": rules.external_category_id,
+                                      "evidence": evidence}) as generation:
+        draft = deps.recommend(request, historical_policy, cases)  # validates every citation
+        steps = [s.model_dump() for s in draft.steps]
+        observability.record(generation, output={
+            "steps": len(steps), "cited_case_ids": sorted({s["source_id"] for s in steps}),
+            "citations_validated": True})
     return {
         "status": "recommendation" if steps else "insufficient_evidence",
         "steps": steps,
         "source_ids": sorted({s["source_id"] for s in steps}),
         "cases": len(cases),
         "top_similarity": round(max(c.similarity for c in cases), 4),
+        "evidence": evidence,
     }
 
 
 def _duplicates(deps, complaint_id) -> dict:
-    with deps.session_factory() as db:
-        try:
-            candidates = find_candidates(db, complaint_id)
-        except IncidentError as exc:
-            return {"status": "skipped", "reason": str(exc), "candidates": 0}
-    return {
-        "status": "candidates" if candidates else "none",
-        "candidates": len(candidates),
-        "best_score": round(max((c.duplicate_score for c in candidates), default=0.0), 4),
-    }
+    with observability.observe("duplicate-detection", as_type="tool",
+                               input={"complaint_id": complaint_id, "window_hours": 72,
+                                      "min_similarity": 0.80}) as span:
+        with deps.session_factory() as db:
+            try:
+                candidates = find_candidates(db, complaint_id)
+            except IncidentError as exc:
+                result = {"status": "skipped", "reason": str(exc), "candidates": 0}
+                observability.record(span, output=result)
+                return result
+        result = {
+            "status": "candidates" if candidates else "none",
+            "candidates": len(candidates),
+            "best_score": round(max((c.duplicate_score for c in candidates), default=0.0), 4),
+        }
+        observability.record(span, output=result, metadata={"anchor_ids": [c.anchor_id for c in candidates]})
+        return result
 
 
 def _sla(deps, complaint_id) -> dict:
-    with deps.session_factory() as db:
-        found = assess_risks(db, complaint_id=complaint_id, now=deps.now())
-    if not found:
-        return {"status": "skipped", "reason": "NOT_RISK_ELIGIBLE"}
-    return {"status": "assessed", "assessment": found[0]}
+    with observability.observe("sla-intelligence", as_type="evaluator",
+                               input={"complaint_id": complaint_id,
+                                      "formula": "R = 0.4T + 0.3D + 0.2H + 0.1B"}) as span:
+        with deps.session_factory() as db:
+            found = assess_risks(db, complaint_id=complaint_id, now=deps.now())
+        if not found:
+            observability.record(span, output={"status": "skipped", "reason": "NOT_RISK_ELIGIBLE"})
+            return {"status": "skipped", "reason": "NOT_RISK_ELIGIBLE"}
+        risk = found[0]["risk"]
+        observability.record(span, output={k: risk[k] for k in (
+            "score", "level", "factors", "contributions", "alert_reasons", "requires_review", "warnings")})
+        return {"status": "assessed", "assessment": found[0]}
 
 
 def _recurrence(deps, complaint_id) -> dict:
-    with deps.session_factory() as db:
-        return find_recurrences(db, complaint_id)
+    with observability.observe("recurrence", as_type="tool",
+                               input={"complaint_id": complaint_id, "window_days": 180}) as span:
+        with deps.session_factory() as db:
+            result = find_recurrences(db, complaint_id)
+        observability.record(span, output={"status": result.get("status"),
+                                           "matches": [m["complaint_id"] for m in result.get("matches", [])]})
+        return result
 
 
 def _guard(fn, *args) -> dict:
@@ -176,11 +214,19 @@ def _run_analyses(deps, complaint_id, rules, embedding, source_text) -> dict:
 # ---------------------------------------------------------------- the run
 
 def _ensure_embedding(deps, complaint_id, source_text, source_hash) -> list[float]:
+    with observability.observe("embedding", as_type="embedding", model=EMBEDDING_MODEL,
+                               input={"complaint_id": complaint_id, "source_hash": source_hash}) as span:
+        vector, reused = _embedding_inner(deps, complaint_id, source_text, source_hash)
+        observability.record(span, output={"reused_stored_vector": reused, "dimensions": len(vector)})
+        return vector
+
+
+def _embedding_inner(deps, complaint_id, source_text, source_hash) -> tuple[list[float], bool]:
     with deps.session_factory() as db:
         existing = db.get(ComplaintEmbedding, complaint_id)
         if existing is not None and existing.source_hash == source_hash \
                 and existing.embedding_model == EMBEDDING_MODEL:
-            return list(existing.embedding)
+            return list(existing.embedding), True
 
     vector = list(deps.embed(source_text))  # network call: no session open
 
@@ -190,11 +236,23 @@ def _ensure_embedding(deps, complaint_id, source_text, source_hash) -> list[floa
             raise StaleSource("Complaint text changed during the run")
         upsert_embedding(db=db, complaint_id=complaint_id, embedding=vector, source_text=source_text)
         db.commit()
-    return vector
+    return vector, False
 
 
 def run_job(job: dict, deps: Dependencies) -> str:
-    """Execute one claimed job. Returns the final job status."""
+    """Execute one claimed job inside one Langfuse trace. Returns the final job status."""
+    with observability.trace(
+        "sara-complaint-workflow", trace_name="complaint-workflow", tags=["sara", "agent-run"],
+        input={"complaint_id": job["complaint_id"], "run_id": str(job["run_id"]), "attempt": job["attempts"]},
+    ) as (root, trace_info):
+        status = _run_job(job, deps, trace_info)
+        observability.record(root, output={"status": status})
+        if status == "failed":
+            observability.record(root, level="ERROR", status_message="run failed")
+        return status
+
+
+def _run_job(job: dict, deps: Dependencies, trace_info: dict) -> str:
     complaint_id, run_id, source_hash = job["complaint_id"], job["run_id"], job["source_hash"]
     try:
         # 1. Policy gate on server-side data only.
@@ -207,6 +265,15 @@ def run_job(job: dict, deps: Dependencies) -> str:
             stored = policy.get_decision(db, complaint_id)
             decision = _decision_from_row(stored) if stored else policy.evaluate_policy(
                 rules, text_value=f"{complaint['title']}\n{complaint['description']}")
+        with observability.observe("policy-gate", as_type="guardrail", input={
+                "category_code": rules.code if rules else None,
+                "official_category": rules.external_category_id if rules else None,
+                "decision_source": "stored at registration" if stored else "evaluated now"}) as span:
+            observability.record(span, output={
+                "queue": decision.queue, "reason_code": decision.reason_code, "rule": decision.rule_text,
+                "mask_identity": decision.mask_identity, "external_ai_allowed": decision.external_ai_allowed,
+                "ai_may_propose_resolution": decision.ai_may_propose_resolution,
+                "policy_version": decision.policy_version})
 
         # 2. Analyses only when policy allows text to reach external AI.
         analyses = {}
@@ -214,12 +281,25 @@ def run_job(job: dict, deps: Dependencies) -> str:
             embedding = _ensure_embedding(deps, complaint_id, source_text, source_hash)
             analyses = _run_analyses(deps, complaint_id, rules, embedding, source_text)
 
+        final = "completed" if decision.queue == "ROUTINE" else "needs_review"
+        with observability.observe("decision", as_type="chain", input={
+                "queue": decision.queue,
+                "analyses": {name: result.get("status") for name, result in analyses.items()}}) as span:
+            observability.record(span, output={
+                "run_status": final,
+                "human_review": decision.queue != "ROUTINE",
+                "ai_may_propose_resolution": decision.ai_may_propose_resolution,
+                "external_ai_used": decision.external_ai_allowed})
+
         # 3. Validated write stage, one transaction.
-        with deps.session_factory() as db:
-            summary = _write_stage(db, deps, job, complaint, rules, decision, analyses)
-            final = "completed" if decision.queue == "ROUTINE" else "needs_review"
-            jobs.finish(db, job["id"], final, result=summary)
-            db.commit()
+        with observability.observe("actions", as_type="tool") as span:
+            with deps.session_factory() as db:
+                summary = _write_stage(db, deps, job, complaint, rules, decision, analyses)
+                if trace_info:
+                    summary["trace"] = trace_info
+                jobs.finish(db, job["id"], final, result=summary)
+                db.commit()
+            observability.record(span, output={"actions": summary.get("actions", [])})
         return final
 
     except StaleSource:
@@ -378,4 +458,6 @@ def process_batch(deps: Dependencies, limit: int = 10) -> list[dict]:
         if job is None:
             break
         done.append({"job_id": job["id"], "complaint_id": job["complaint_id"], "status": run_job(job, deps)})
+    if done:
+        observability.flush()  # send traces now; a short-lived worker may exit next
     return done
