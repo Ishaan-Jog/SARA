@@ -1,11 +1,38 @@
 import re
 from pydantic import ValidationError
-from app.ai.schemas import ComplaintDraft, ComplaintPreview
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from app.ai.schemas import ComplaintDraftBase, ComplaintPreview
+from app.models import Category
 from app.schemas import ComplaintCreate
 
 
+def load_intake_categories(
+    db: Session
+) -> list[tuple[str, str]]:
+    """(code, label) pairs the citizen may submit, from the live catalog.
+
+    After `python -m app.catalog_sync` the official categories (code equal to
+    the official ID, e.g. C003) are offered alone, so the model never has to
+    choose between a practice code and its official twin. Before syncing,
+    every live category is offered.
+    """
+    categories = db.scalars(
+        select(Category).order_by(Category.code)
+    ).all()
+
+    official = [
+        c for c in categories
+        if c.external_category_id and c.code == c.external_category_id
+    ]
+
+    chosen = official or list(categories)
+
+    return [(c.code, c.name) for c in chosen]
+
+
 def get_missing_fields(
-    draft: ComplaintDraft
+    draft: ComplaintDraftBase
 ) -> list[str]:
     fields = {
         "title": draft.title,
@@ -28,7 +55,7 @@ def get_missing_fields(
 
 
 def build_preview(
-    draft: ComplaintDraft
+    draft: ComplaintDraftBase
 ) -> ComplaintPreview:
     missing_fields = get_missing_fields(draft)
     validation_errors = []

@@ -1,5 +1,6 @@
+from functools import lru_cache
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, create_model
 from app.schemas import ComplaintCreate
 
 CategoryCode = Literal[
@@ -27,16 +28,39 @@ class ExtractedLocation(AISchema):
     taluka: str | None
     pincode: str | None = Field(description="Pincode of the location")
 
-class ComplaintDraft(AISchema):
+class ComplaintDraftBase(AISchema):
+    """Shared draft shape. Subclasses restrict category_code to a catalog."""
     language: Language
     title: str | None
     description: str | None
-    category_code: CategoryCode | None
+    category_code: str | None
     location: ExtractedLocation
     urgency: int | None = Field(ge=1, le=5)
 
+
+class ComplaintDraft(ComplaintDraftBase):
+    """Default draft limited to the six practice codes (tests, CLI demo)."""
+    category_code: CategoryCode | None
+
+
+@lru_cache(maxsize=16)
+def draft_model_for(codes: tuple[str, ...]) -> type[ComplaintDraftBase]:
+    """Draft model whose category_code may only be one of `codes`.
+
+    Structured outputs then force the model to pick a code that the live
+    catalog (and therefore POST /complaints) actually accepts.
+    """
+    if not codes:
+        raise ValueError("The live category catalog is empty")
+    return create_model(
+        "ComplaintDraft",
+        __base__=ComplaintDraftBase,
+        category_code=(Literal[codes] | None, ...),
+    )
+
+
 class ComplaintPreview(BaseModel):
-    draft: ComplaintDraft
+    draft: ComplaintDraftBase
     missing_fields: list[str]
     validation_errors: list[str]
     ready_for_confirmation: bool
@@ -46,8 +70,3 @@ class IntakeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     text: str = Field(min_length=1, max_length=3000)
-
-    @field_validator("text")
-    @classmethod
-    def postgres_text(cls, value):
-        return value.replace("\x00", "\ufffd")
