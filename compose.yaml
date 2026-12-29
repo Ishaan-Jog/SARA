@@ -1,0 +1,65 @@
+name: sara-local
+x-python: &python
+  image: sara-local:dev
+  build: .
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: pgvector/pgvector:1.0.0-pg19
+    environment:
+      POSTGRES_DB: sara
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run python docker/setup.py and use --env-file .env.docker}
+      LOCAL_PASSWORD: ${LOCAL_PASSWORD:?Missing local password}
+      TEST_PASSWORD: ${TEST_PASSWORD:?Missing test password}
+    ports:
+      - "127.0.0.1:${LOCAL_DB_PORT:-55432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./docker:/bootstrap:ro
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=$$TEST_PASSWORD psql -h 127.0.0.1 -U sara_tester -d sara_test -Atc 'SELECT count(*) FROM public.categories' | grep -qx 6"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  api:
+    <<: *python
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: sara
+      DB_USER: sara_app
+      DB_PASSWORD: ${LOCAL_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Missing JWT secret}
+      VERSION: ${VERSION}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL}
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL}
+      OPENAI_EMBEDDING_DIMENSIONS: ${OPENAI_EMBEDDING_DIMENSIONS}
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  tests:
+    <<: *python
+    profiles: [test]
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: sara_test
+      DB_USER: sara_tester
+      DB_PASSWORD: ${TEST_PASSWORD}
+      VERSION: ${VERSION}
+      JWT_SECRET: test-only-signing-key-never-used-by-api
+    command: ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+
+volumes:
+  pgdata:
