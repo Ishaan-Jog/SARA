@@ -1,4 +1,7 @@
 import json
+import re
+from app.ai.guard import safe_output, scan, public_terms
+from app.ai.tool_executor import record_denial
 from typing import Any
 from openai import OpenAI, APIError
 from pydantic import BaseModel, ConfigDict, Field
@@ -46,10 +49,13 @@ def run_assistant(
     if len(message) > 3000:
         raise ValueError("Message is too long.")
 
+    fallback = AssistantResponse(answer="I can help with your own complaints. Use the intake form to file a report.", tool_results=[])
+    if scan(message).suspicious:
+        return fallback
     history: list[Any] = [
         {
             "role": "user",
-            "content": message
+            "content": public_terms(message, allow_reference=True) or "Help"
         }
     ]
 
@@ -95,6 +101,9 @@ def run_assistant(
         ]
 
         if not function_calls:
+            if not isinstance(response.output_text, str):
+                record_denial(executor, "UNSAFE_OUTPUT", source="MODEL_OUTPUT")
+                return fallback
             answer = response.output_text.strip()
 
             if not answer:
@@ -102,6 +111,13 @@ def run_assistant(
                     "The assistant returned an empty response."
                 )
 
+            ids = {str(c["complaint_id"]) for tool in tool_results
+                   for c in tool.result.get("complaints", [tool.result.get("complaint", {})])
+                   if "complaint_id" in c}
+            references = re.findall(r"(?:complaint|case|grievance|तक्रार|शिकायत)\s*(?:id|no\.?)?\s*#?\s*(\d+)", answer, re.I)
+            if not safe_output(answer) or not set(references).issubset(ids):
+                record_denial(executor, "UNSAFE_OUTPUT", source="MODEL_OUTPUT")
+                return fallback
             return AssistantResponse(
                 answer=answer,
                 tool_results=tool_results
@@ -116,15 +132,24 @@ def run_assistant(
                 "Maximum tool-call limit exceeded."
             )
 
-        history.extend(response.output)
+        # Never replay arbitrary model text or denied calls.
 
         for call in function_calls:
+            if not isinstance(call.call_id, str) or not re.fullmatch(r"[\w-]{1,128}", call.call_id):
+                record_denial(executor, "INVALID_TOOL_ARGUMENT")
+                return fallback
             result = execute_tool(
                 name=call.name,
                 arguments=call.arguments,
                 executor=executor
             )
 
+            if not result.get("ok"):
+                return fallback
+            if not safe_output(json.dumps(result, ensure_ascii=False), 3000):
+                record_denial(executor, "UNSAFE_TOOL_RESULT")
+                return fallback
+            history.append(call)
             tool_results.append(
                 ToolResult(
                     name=call.name,

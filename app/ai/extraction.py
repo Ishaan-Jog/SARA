@@ -7,6 +7,7 @@ from openai import (
     APIStatusError
 )
 from pydantic import ValidationError
+from app import observability
 from app.ai.llm import LLMError
 from app.ai.prompts import (
     COMPLAINT_EXTRACTION_PROMPT,
@@ -26,7 +27,29 @@ def extract_complaint(
     categories: list[tuple[str, str]] | None = None
 ) -> ComplaintDraftBase:
     """Extract a draft. `categories` = (code, label) pairs from the live
-    catalog; without it the six practice codes are used."""
+    catalog; without it the six practice codes are used.
+
+    Traced as one Langfuse generation: model, token usage and the structured
+    result (codes and missing fields only, never the citizen's text)."""
+    with observability.trace(
+        "intake-extraction", trace_name="intake-preview", as_type="generation", model=model,
+        tags=["sara", "intake"],
+        input={"text_length": len(text or ""),
+               "catalog_size": len(categories) if categories else 6},
+    ) as (generation, _info):
+        draft, usage = _extract(text, client, model, categories)
+        observability.record(generation, usage_details=usage, output={
+            "language": draft.language,
+            "category_code": draft.category_code,
+            "urgency": draft.urgency,
+            "has_title": draft.title is not None,
+            "has_location": bool(draft.location.locality and draft.location.taluka),
+            "has_pincode": draft.location.pincode is not None,
+        })
+        return draft
+
+
+def _extract(text, client, model, categories):
     if categories:
         instructions = build_extraction_prompt(categories)
         draft_model = draft_model_for(
@@ -98,4 +121,10 @@ def extract_complaint(
             "No structured complaint draft was generated."
         )
 
-    return draft
+    usage = getattr(response, "usage", None)
+    usage_details = {
+        "input": usage.input_tokens,
+        "output": usage.output_tokens
+    } if getattr(usage, "input_tokens", None) is not None else None
+
+    return draft, usage_details

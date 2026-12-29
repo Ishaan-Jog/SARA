@@ -1,4 +1,5 @@
 import os
+from app.ai.guard import scan
 from dataclasses import dataclass
 from collections.abc import Sequence
 import numpy as np
@@ -63,6 +64,8 @@ def embed_texts(
                 "Embedding input exceeds 3000 characters."
             )
 
+        if scan(cleaned).suspicious:
+            raise ValueError("Embedding requires privacy review")
         cleaned_texts.append(cleaned)
 
     vectors = []

@@ -23,7 +23,7 @@ class ListComplaintsArguments(ToolArguments):
     )
 
 class DepartmentInfoArguments(ToolArguments):
-    department_name: str
+    department_name: str = Field(min_length=1, max_length=100)
 
 class EmptyArguments(ToolArguments):
     pass

@@ -1,4 +1,5 @@
 import argparse
+from app.ai.guard import public_terms
 
 from app.database import SessionLocal
 from app.ai.llm import create_client
@@ -78,7 +79,7 @@ def main():
     elif args.command == "search":
 
         query_embedding = embed_text(
-            text=args.query,
+            text=public_terms(args.query),
             client=client,
             config=config
         )
