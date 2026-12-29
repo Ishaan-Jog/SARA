@@ -337,7 +337,13 @@ def test_access_and_lifecycle(test_env):
     )
 
     assert logs.status_code == 200
-    assert len(logs.json()) == 5
+    # 5 lifecycle events + 1 policy decision recorded at registration
+    assert len(logs.json()) == 6
+    assert any(
+        log["action"].startswith("Policy: ")
+        and log["actor"] == "SYSTEM:policy"
+        for log in logs.json()
+    )
 
 
 def test_sla_escalation(test_env):

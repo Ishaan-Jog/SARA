@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import select, and_, true, false
+from sqlalchemy import select, and_, true, false, exists, table, column
 from sqlalchemy.orm import Session, selectinload
 from app.models import (
     User, Department, Category,
@@ -33,6 +33,21 @@ def get_category_by_code(db: Session, code: str):
     return db.scalars(stmt).one_or_none()
 
 
+_policy_decisions = table(
+    "complaint_policy_decisions",
+    column("complaint_id"),
+    column("queue")
+)
+
+
+def restricted_complaint():
+    """True when the complaint's policy decision is RESTRICTED_REVIEW."""
+    return exists().where(
+        _policy_decisions.c.complaint_id == Complaint.id,
+        _policy_decisions.c.queue == "RESTRICTED_REVIEW"
+    )
+
+
 def visibility_filter(user: User):
     if user.role == "admin":
         return true()
@@ -41,10 +56,16 @@ def visibility_filter(user: User):
         return Complaint.citizen_id == user.id
 
     if user.role == "officer":
-        return and_(
+        conditions = [
             Complaint.department_id == user.department_id,
             Complaint.citizen_id.is_not(None)
-        )
+        ]
+
+        # Restricted (sensitive / identity-hidden) cases: cleared officers only.
+        if not user.restricted_clearance:
+            conditions.append(~restricted_complaint())
+
+        return and_(*conditions)
 
     return false()
 
@@ -137,7 +158,7 @@ def get_overdue_complaints(
     stmt = (
         select(Complaint)
         .where(
-            Complaint.status != "Resolved",
+            Complaint.status.not_in(("Resolved", "Closed")),
             Complaint.sla_deadline <= now,
             Complaint.escalated_at.is_(None)
         )
