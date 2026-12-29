@@ -295,3 +295,51 @@ export interface ProcessResult {
   jobs: { job_id: number; complaint_id: number; status: RunStatus }[];
   delivery: Record<string, unknown>;
 }
+
+// Extension 04: field verification
+export interface EvidencePhoto {
+  id: number;
+  complaint_id: number;
+  kind: "before" | "after";
+  uploader_role: string;
+  created_at: string;
+  width: number;
+  height: number;
+  taken_at: string | null;
+  has_location: boolean;
+  camera: string | null;
+  image_url: string;
+}
+
+export interface EvidenceFinding {
+  kind: "matched" | "suspicious" | "uncertain";
+  code: string;
+  text: string;
+  evidence: Record<string, unknown>;
+}
+
+export type EvidenceVerdict = "plausible" | "needs_review" | "more_evidence";
+export type EvidenceStatus = "not_required" | "pending" | "approved" | "rejected";
+
+export interface EvidenceReview {
+  id: number;
+  complaint_id?: number;
+  before_id?: number | null;
+  after_id?: number;
+  verdict: EvidenceVerdict;
+  status: EvidenceStatus;
+  findings?: { matched: EvidenceFinding[]; suspicious: EvidenceFinding[]; uncertain: EvidenceFinding[] };
+  explanation?: { changed: string; consistent_with_category: "yes" | "no" | "unclear"; concerns: string[] } | null;
+  explanation_model?: string | null;
+  requested_by?: number;
+  reviewer_id?: number | null;
+  review_note?: string | null;
+  decided_at: string | null;
+  created_at: string;
+}
+
+export interface EvidenceBundle {
+  photos: EvidencePhoto[];
+  reviews: EvidenceReview[];
+  label: string;
+}
