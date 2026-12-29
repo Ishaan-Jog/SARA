@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from app.database import SessionLocal
 from app.models import User, Department
 from app.schemas import RegisterRequest
-from security import hash_password
+from app.security import hash_password
 
 parser = argparse.ArgumentParser()
 
