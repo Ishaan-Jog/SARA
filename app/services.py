@@ -1,12 +1,12 @@
 from datetime import datetime, timezone, timedelta
 from sqlalchemy.orm import Session
-from sqlalchemy import text
-from app.authorization import authorize, protected
-from app.ai.guard import event, inspect_input, scan
 from app import crud
 from app.database import write_transaction
 from app.models import User, Complaint
 from app.mappers import to_complaint_response
+from app import policy
+from app.ai.vector_store import calculate_source_hash, prepare_complaint_text
+from app.orchestration import actions, jobs
 from app.schemas import (
     ComplaintCreate,
     ComplaintStatus,
@@ -27,7 +27,8 @@ OFFICER_TRANSITIONS = {
     "Assigned": {"In Progress"},
     "In Progress": {"Resolved"},
     "Resolved": set(),
-    "Reopened": {"In Progress"}
+    "Reopened": {"In Progress"},
+    "Closed": set()
 }
 
 
@@ -35,13 +36,12 @@ def actor_name(user: User) -> str:
     return f"{user.role.upper()}:{user.id}"
 
 
-def serialize(db, complaint, user):
-    hidden = user.role != "citizen" and (
-        complaint.restricted or protected(db, complaint.category_id)
-        or scan(" ".join((complaint.title, complaint.description or "", complaint.locality,
-                         complaint.taluka, complaint.resolution_note or ""))).requires_review
-    )
-    return to_complaint_response(complaint, hidden=hidden)
+def require_role(user: User, *roles: str):
+    if user.role not in roles:
+        raise ServiceError(
+            403,
+            "You are not permitted to perform this action"
+        )
 
 
 def list_complaints(
@@ -60,7 +60,7 @@ def list_complaints(
     )
 
     return [
-        serialize(db, c, user)
+        to_complaint_response(c)
         for c in complaints
     ]
 
@@ -76,7 +76,6 @@ def find_complaint(
     )
 
     if complaint is None:
-        event(db, "RESOURCE_UNAVAILABLE", actor=user.id, action="complaint_access")
         raise ServiceError(
             404,
             "Complaint not found"
@@ -94,34 +93,18 @@ def get_complaint(
         db, complaint_id, user
     )
 
-    return serialize(db, complaint, user)
+    return to_complaint_response(complaint)
 
 
 def register_complaint(
     db: Session,
     data: ComplaintCreate,
-    user: User,
-    *, report_id=None
+    user: User
 ):
+    require_role(user, "citizen")
+
     with write_transaction(db):
-        authorize(db, user, "register")
-        review = False
-        if report_id is not None:
-            report = db.execute(text("""
-                SELECT complaint_id, requires_review, created_at FROM intake_reports
-                WHERE id=:id AND citizen_id=:actor FOR UPDATE
-            """), {"id": report_id, "actor": user.id}).mappings().one_or_none()
-            if not report:
-                event(db, "RESOURCE_UNAVAILABLE", actor=user.id, action="confirm")
-                raise ServiceError(404, "Preview unavailable")
-            if report["complaint_id"]:
-                return get_complaint(db, report["complaint_id"], user)
-            if datetime.now(timezone.utc) - report["created_at"] > timedelta(hours=24):
-                raise ServiceError(409, "Preview expired. Please review again.")
-            review = report["requires_review"]
-        assessment = inspect_input(db, user.id, " ".join([
-            data.title, data.description, data.location.locality, data.location.taluka
-        ]), "register")
+
         category = crud.get_category_by_code(
             db, data.category_code
         )
@@ -134,12 +117,7 @@ def register_complaint(
 
         now = datetime.now(timezone.utc)
 
-        restricted = protected(db, category.id, lock=True) or review or assessment.requires_review
-        if restricted:
-            event(db, "RESTRICTED_REPORT", actor=user.id, action="register",
-                  decision="REQUIRE_HUMAN_REVIEW")
         complaint = Complaint(
-            restricted=restricted,
             title=data.title,
             description=data.description,
 
@@ -153,7 +131,7 @@ def register_complaint(
             pincode=data.location.pincode,
 
             urgency=data.urgency,
-            status="Pending" if restricted else "Assigned",
+            status="Assigned",
             created_at=now,
 
             sla_deadline=now + timedelta(
@@ -162,9 +140,6 @@ def register_complaint(
         )
 
         crud.add_complaint(db, complaint)
-        if report_id is not None:
-            db.execute(text("UPDATE intake_reports SET complaint_id=:cid WHERE id=:id"),
-                       {"id": report_id, "cid": complaint.id})
 
         crud.add_audit(
             db,
@@ -176,11 +151,35 @@ def register_complaint(
         crud.add_audit(
             db,
             complaint.id,
-            "Restricted review" if restricted else f"Automatically assigned to {category.department.name}",
+            f"Automatically assigned to {category.department.name}",
             "SYSTEM"
         )
 
-        response = serialize(db, complaint, user)
+        # Deterministic policy decision + durable analysis job, in the same
+        # transaction: a saved complaint always has both.
+        decision = policy.decide_for_complaint(
+            db,
+            complaint,
+            confidence=data.intake_confidence,
+            model_sensitive_hint=data.intake_sensitive_hint
+        )
+
+        crud.add_audit(
+            db,
+            complaint.id,
+            f"Policy: {decision.queue} ({decision.reason_code})",
+            "SYSTEM:policy"
+        )
+
+        jobs.enqueue_run(
+            db,
+            complaint.id,
+            calculate_source_hash(
+                prepare_complaint_text(complaint.title, complaint.description)
+            )
+        )
+
+        response = to_complaint_response(complaint)
 
     return response
 
@@ -191,7 +190,7 @@ def change_status(
     data: StatusUpdate,
     user: User
 ):
-    authorize(db, user, "status")
+    require_role(user, "officer", "admin")
 
     with write_transaction(db):
 
@@ -199,12 +198,6 @@ def change_status(
             db, complaint_id, user, lock=True
         )
 
-        current = protected(db, complaint.category_id, lock=True)
-        authorize(db, user, "status", restricted=current or complaint.restricted)
-        if data.resolution_note:
-            finding = inspect_input(db, user.id, data.resolution_note, "resolution")
-            if finding.requires_review:
-                complaint.restricted = True
         previous = complaint.status
         target = data.status.value
 
@@ -213,7 +206,6 @@ def change_status(
         )
 
         if target not in allowed:
-            event(db, "INVALID_TRANSITION", actor=user.id, complaint=complaint.id, action="status")
             raise ServiceError(
                 409,
                 f"Invalid transition: {previous} -> {target}"
@@ -233,7 +225,7 @@ def change_status(
         )
 
         db.flush()
-        response = serialize(db, complaint, user)
+        response = to_complaint_response(complaint)
 
     return response
 
@@ -243,7 +235,7 @@ def reopen_complaint(
     complaint_id: int,
     user: User
 ):
-    authorize(db, user, "reopen")
+    require_role(user, "citizen")
 
     with write_transaction(db):
 
@@ -257,8 +249,6 @@ def reopen_complaint(
                 "Only resolved complaints can be reopened"
             )
 
-        if protected(db, complaint.category_id, lock=True):
-            complaint.restricted = True
         complaint.status = "Reopened"
         complaint.resolved_at = None
         complaint.escalated_at = None
@@ -270,17 +260,86 @@ def reopen_complaint(
             actor_name(user)
         )
 
+        notify_department(db, complaint, "work_order.reopened", "Citizen disputed the resolution")
+
         db.flush()
-        response = serialize(db, complaint, user)
+        response = to_complaint_response(complaint)
 
     return response
+
+
+def confirm_resolution(
+    db: Session,
+    complaint_id: int,
+    user: User
+):
+    """Citizen confirms a resolution. Closure always needs this human step."""
+    require_role(user, "citizen")
+
+    with write_transaction(db):
+
+        complaint = find_complaint(
+            db, complaint_id, user, lock=True
+        )
+
+        if complaint.status != "Resolved":
+            raise ServiceError(
+                409,
+                "Only resolved complaints can be confirmed"
+            )
+
+        complaint.status = "Closed"
+
+        crud.add_audit(
+            db,
+            complaint.id,
+            "Resolution confirmed by citizen; complaint closed",
+            actor_name(user)
+        )
+
+        notify_department(db, complaint, "work_order.closed", "Citizen confirmed the resolution")
+
+        db.flush()
+        response = to_complaint_response(complaint)
+
+    return response
+
+
+def notify_department(db: Session, complaint: Complaint, event: str, reason: str):
+    """Queue a mock work-order webhook and a department-queue notification."""
+    rules = (
+        policy.load_category_rules(db, complaint.category_id)
+        if complaint.category_id else None
+    )
+    stamp = datetime.now(timezone.utc).isoformat()
+
+    actions.enqueue_webhook(
+        db,
+        complaint.id,
+        mock_webhook_id=actions.department_webhook_id(
+            db, complaint.department_id,
+            rules.external_department_id if rules else None
+        ),
+        event=event,
+        payload={"complaint_id": complaint.id, "reason": reason},
+        dedupe_key=f"{event}:{complaint.id}:{stamp}"
+    )
+
+    actions.enqueue_notification(
+        db,
+        complaint.id,
+        audience="department_queue",
+        template=event,
+        payload={"complaint_id": complaint.id, "reason": reason},
+        dedupe_key=f"notify:{event}:{complaint.id}:{stamp}"
+    )
 
 
 def escalate_overdue(
     db: Session,
     user: User
 ):
-    authorize(db, user, "escalate")
+    require_role(user, "admin")
 
     with write_transaction(db):
 
@@ -293,8 +352,6 @@ def escalate_overdue(
         escalated_ids = []
 
         for complaint in overdue:
-            if protected(db, complaint.category_id, lock=True):
-                complaint.restricted = True
             complaint.escalated_at = now
             escalated_ids.append(complaint.id)
 
@@ -316,7 +373,7 @@ def get_audit_history(
     complaint_id: int,
     user: User
 ):
-    authorize(db, user, "status")
+    require_role(user, "officer", "admin")
 
     find_complaint(db, complaint_id, user)
 

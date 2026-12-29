@@ -39,6 +39,12 @@ Open [health](http://127.0.0.1:8000/health) and [Swagger UI](http://127.0.0.1:80
 docker compose --env-file .env.docker exec api python -m app.ai.history_ingest
 ~~~
 
+   Then copy the 30 official categories and 20 departments into the live catalog (safe to re-run):
+
+~~~powershell
+docker compose --env-file .env.docker exec api python -m app.catalog_sync
+~~~
+
 6. Optional — create staff interactively. Choose your own usernames and enter passwords at the prompts.
 
 ~~~powershell
@@ -120,3 +126,48 @@ docker compose --env-file .env.docker down
 Source code is copied at build time. Rebuild after pulling changes. Docker initializes the named volume only on first start. Changing passwords in .env.docker does not rotate existing database passwords. Keep the file safe. Avoid deleting the volume to fix an error. Back up data first and apply explicit migrations to existing databases.
 
 The baseline mirrors the original SARA development schema and its four-category catalog. The separate test database has six categories and different constraints to match the original integration fixtures. Test credentials cannot connect to Docker's sara database. Native pytest still expects a local PostgreSQL server.
+
+## 5. Backend core — policy engine, SLA intelligence, orchestration
+
+The database setup applies sql/008_policy_catalog.sql, sql/009_sla_intelligence.sql and sql/010_orchestration.sql automatically on a **new** volume. If your volume was created before these files existed, recreate the db container (data is kept) and apply them once. The script is safe to re-run.
+
+~~~powershell
+docker compose --env-file .env.docker up -d --wait
+docker compose --env-file .env.docker exec db sh /bootstrap/migrate.sh
+~~~
+
+For the shared database, the lead applies the same three files once after docker/shared.sql, in order, with the owner account. They grant the new tables to sara_developer.
+
+~~~powershell
+psql "host=YOUR_HOST port=5432 dbname=sara user=YOUR_OWNER sslmode=verify-full sslrootcert=system" -W -f sql/008_policy_catalog.sql
+~~~
+
+Run the orchestration worker next to the API. It analyses each confirmed complaint (policy gate, case memory, duplicates, SLA risk) and queues simulated notifications and mock work orders. Live AI analysis needs OPENAI_API_KEY in .env.docker.
+
+~~~powershell
+docker compose --env-file .env.docker exec api python -m app.orchestration.worker --interval 5
+docker compose --env-file .env.docker exec api python -m app.ai.sla_worker --interval 300
+~~~
+
+Useful routes in Swagger UI: GET /complaints/{id}/analysis (staff), GET /review-queue, GET /sla/risks, POST /sla/scan, GET /agent-runs and the outbox routes (admin), POST /complaints/{id}/confirm-resolution (citizen). Officers see restricted cases only with restricted_clearance set in the users table. Webhooks are POSTed only to a MOCK_WEBHOOK_URL on localhost; placeholder contacts in the dataset are never called.
+
+## 6. Langfuse traces (optional)
+
+Each agent run becomes one trace, `complaint-workflow`, with one step per stage: policy-gate (guardrail) → embedding → case-memory (retriever) with its case-memory-recommendation model call (generation) → duplicate-detection, sla-intelligence (evaluator, with the T/D/H/B factors), recurrence → decision → actions. Each intake preview becomes an `intake-preview` trace with the model name and token usage. Traces carry IDs, codes, scores and counts only. They never contain complaint text, names or contact details, and anything that slips through is masked before it is sent. With no keys, tracing is off and nothing changes.
+
+1. In Langfuse (EU region, https://cloud.langfuse.com), create a project, then go to Settings → API Keys → Create.
+2. Add these lines to .env.docker. The project ID is the part after /project/ in the browser address.
+
+~~~
+LANGFUSE_PUBLIC_KEY=pk-lf-...
+LANGFUSE_SECRET_KEY=sk-lf-...
+LANGFUSE_BASE_URL=https://cloud.langfuse.com
+LANGFUSE_PROJECT_ID=your-project-id
+LANGFUSE_PUBLIC_TRACES=true
+~~~
+
+3. Restart the API with `docker compose --env-file .env.docker up -d --build api`, submit a complaint and run `POST /agent-runs/process`.
+4. Langfuse → Tracing shows the run. Every demo run shares the session `sara-demo` (Sessions tab). With LANGFUSE_PUBLIC_TRACES=true, the trace link is saved in the run's `result.trace.url` (`GET /agent-runs`), and anyone with the link can open it. Check the link in a signed-out browser window before you give it to judges.
+
+The background worker sends traces after each pass, so traces from a short one-pass run still arrive.
+

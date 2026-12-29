@@ -1154,4 +1154,50 @@ These are documentation starting points rather than a claim that a particular pa
 
 The original SARA blueprint is a design proposal; this repository contains the training implementation. Final organizer requirements and the user's live source code must always be verified separately.
 
+---
+
+## 19. Changelog
+
+### 2026-12-29 — Backend core (branch `feature/backend-core`)
+
+Verified locally on PostgreSQL 16 + pgvector: **132 tests pass** (95 existing + 37 new). No paid API is called in tests.
+
+**Database setup.** Docker is now the standard (README). docker/init.sql builds sara and sara_test from docker/schema.sql and then applies sql/008, 009 and 010. Existing volumes: `docker compose --env-file .env.docker exec db sh /bootstrap/migrate.sh`. The three migrations set `search_path = public` (schema.sql clears it), are re-runnable, and grant new tables to sara_app / sara_developer (or sara_tester in the test database). After importing history, run `python -m app.catalog_sync` in the api container. The test database's health check expects exactly 6 categories, so never run catalog_sync against sara_test; the tests sync inside a rolled-back transaction.
+
+Verified against a replay of docker/init.sql as the limited roles: 132 tests pass as sara_tester; history import, catalog sync, orchestration and the SLA worker run as sara_app.
+
+**Phase B — central policy engine (`app/policy.py`, `sql/008_policy_catalog.sql`)**
+- `categories.external_category_id` / `departments.external_department_id` link the live catalog to official IDs. `category_policy` view = one policy row per live category; `mapped = FALSE` fails safe.
+- `app/catalog_sync.py` imports all 30 official categories (code = official ID, e.g. `C003`) and 20 departments. Practice codes are unchanged.
+- `evaluate_policy()` is a pure function with reason codes: UNMAPPED_CATEGORY, SENSITIVE_CATEGORY, IDENTITY_HIDING, MODEL_FLAGGED_SENSITIVE, PERSONAL_DATA_IN_TEXT, LOW_CONFIDENCE, NOT_AUTO_RESOLUTION_ELIGIBLE, ELIGIBLE_ROUTINE. Queues: ROUTINE / HUMAN_REVIEW / RESTRICTED_REVIEW. Model hints and confidence can only make a decision stricter.
+- Every registration stores a decision in `complaint_policy_decisions` and writes an audit line `Policy: <QUEUE> (<REASON>)` by `SYSTEM:policy` (test_access_and_lifecycle now expects 6 audit lines instead of 5).
+- `users.restricted_clearance` (default false): officers without it cannot see RESTRICTED_REVIEW complaints (404). Admins can.
+- Optional `intake_confidence` and `intake_sensitive_hint` on `POST /complaints`.
+- `duplicate_category_policy` view now uses the external-ID link, so duplicate detection covers all mapped official categories; the 4 practice mappings behave exactly as before.
+
+**AI-8 — SLA intelligence (`app/ai/sla_scoring.py`, `app/ai/sla_service.py`, `sql/009_sla_intelligence.sql`)**
+- Formula exactly as section 11 (R = 0.4T + 0.3D + 0.2H + 0.1B, Laplace smoothing, incident-aware work units, neutral 0.5 with warnings). The section 11.1 worked example (R ≈ 0.668) is a unit test.
+- History cut-off at the evaluation date (IST) to avoid future leakage; only human-resolved, non-restricted history.
+- `find_recurrences()` (same category, taluka, locality, resolved within 180 days, similarity ≥ 0.70); `run_sla_scan()` upserts/deactivates advisory alerts and never changes complaint status, deadline or escalation.
+- Routes (admin): `GET /sla/risks`, `GET /sla/risks/{id}` (+ recurrence), `POST /sla/scan`, `GET /sla/alerts`. Worker: `python -m app.ai.sla_worker [--interval 60]`.
+
+**AI-9 — orchestration + Phase D actions (`app/orchestration/`, `sql/010_orchestration.sql`)**
+- `agent_runs` durable jobs, enqueued in the same transaction as registration; idempotency key per complaint version; `FOR UPDATE SKIP LOCKED` claim with lease (crash recovery); retries with backoff (30 s, 2 min, 10 min; max 3) for transient errors; stale text → `failed: STALE_SOURCE`.
+- Flow: policy gate → (restricted / no-external-AI review: no embedding, no LLM) → embedding reuse-or-create → Case Memory | Duplicates | SLA | Recurrence (concurrent with `asyncio.to_thread`, one session per task; sequential mode for tests) → single write stage.
+- Write stage (allowlisted): `case_recommendations`, pending `duplicate_proposals` (admin still approves), SLA alert, `notification_outbox`, `webhook_outbox`, `ai_audit_events` (actor AI_SYSTEM, model, confidence, timestamp, reasoning) plus a line in `audit_logs`.
+- Holistic priority (`app/priority.py`): severity (category default_priority) + urgency + affected population (log scale), sent in the work-order payload. Affected population defaults to 1 until intake captures it.
+- Restricted cases: only complaint ID + reason code leave the backend (restricted-queue notification, `restricted_case.assigned` webhook).
+- Delivery (`app/orchestration/delivery.py`): notifications marked `simulated`; webhooks POSTed only to a `MOCK_WEBHOOK_URL` on localhost, otherwise `simulated`. Placeholder contacts are never called.
+- Worker: `python -m app.orchestration.worker [--interval 5]`. Routes: `GET /agent-runs`, `POST /agent-runs/process` (admin, demo), `GET /complaints/{id}/analysis` (staff, scoped), `GET /review-queue`, `GET /outbox/notifications`, `GET /outbox/webhooks` (admin).
+
+**Dispute loop**
+- New status `Closed` (008 widens docker/schema.sql's complaints_status_check to allow it). `POST /complaints/{id}/confirm-resolution` (citizen, from Resolved) → Closed. `POST /complaints/{id}/reopen` (existing) now also queues a `work_order.reopened` webhook. Overdue escalation skips Closed.
+- Closure always needs the citizen: the official `policy_note` requires human/customer confirmation. "Auto-resolved" in the demo means AI-routed and AI-prepared, then officer-approved and citizen-confirmed.
+
+**Known limitations / next steps**
+- Langfuse tracing not yet instrumented (planned next; `run_id` is ready as the correlation ID).
+- Intake prompt still lists the 6 practice codes; update it to the official catalog (Phase C) together with voice.
+- PERSONAL_DATA_IN_TEXT is conservative: complaints that include a phone number skip external AI until an officer reviews them.
+- No frontend yet.
+
 **End of development context.**

@@ -21,6 +21,10 @@ class Department(Base):
     )
     sla_hours: Mapped[int] = mapped_column(Integer)
 
+    external_department_id: Mapped[str | None] = mapped_column(
+        Text, unique=True
+    )
+
     complaints: Mapped[list[Complaint]] = relationship(
         back_populates="department",
         passive_deletes="all"
@@ -54,6 +58,11 @@ class User(Base):
         server_default=text("true")
     )
 
+    restricted_clearance: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=text("false")
+    )
+
 
 class Category(Base):
     __tablename__ = "categories"
@@ -73,6 +82,8 @@ class Category(Base):
     )
 
     sla_hours: Mapped[int] = mapped_column(Integer)
+
+    external_category_id: Mapped[str | None] = mapped_column(Text)
 
     department: Mapped[Department] = relationship()
 
