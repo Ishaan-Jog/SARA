@@ -36,7 +36,7 @@ def test_incomplete_draft_and_privacy(test_env):
     seed_official_data(connection)
     owner, other = register_citizen(client, "draft_owner"), register_citizen(client, "draft_other")
     partial = client.post("/drafts", headers=owner, json={"payload": {"title": "Leak", "location": {"locality": "Bus Stand"}}})
-    assert set(partial.json()["missing_fields"]) == {"description", "category_code", "taluka", "pincode"}
+    assert set(partial.json()["missing_fields"]) == {"description", "category_code", "taluka"}
     resp = client.post(f"/drafts/{partial.json()['id']}/submit", headers=owner)
     assert resp.status_code == 422 and "Missing fields" in resp.json()["detail"]
     assert client.get(f"/drafts/{partial.json()['id']}", headers=other).status_code == 404

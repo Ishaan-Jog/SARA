@@ -311,12 +311,26 @@ def test_bad_submissions_are_refused_cleanly(test_env, change):
     assert reply.status_code in (400, 404, 422), (change, reply.status_code, reply.text[:200])
 
 
-def test_missing_pincode_never_crashes(test_env):
-    # The real database allows no PIN (the citizen may skip it); the test database
-    # mirrors an older schema where it is required. Either way: a clean answer, no 500.
+def test_pincode_is_optional(test_env):
     client, _ = test_env
     citizen = register_citizen(client, "no_pincode")
-    assert complaint(client, citizen, "Pipe leaking near the bus stand", pincode=None).status_code in (201, 409)
+    assert complaint(client, citizen, "Pipe leaking near the bus stand", pincode=None).status_code == 201
+
+
+def test_ramesh_skips_the_pin_and_can_still_submit_his_draft(test_env):
+    """Found in the browser run: the chat offers "I don't know the PIN code", but the
+    draft submit refused with "Missing fields: pincode"."""
+    client, connection = test_env
+    citizen = register_citizen(client, "ramesh_no_pin")
+    draft = client.post("/drafts", headers=citizen, json={"payload": {
+        "title": "Water supply", "description": "थारा गावात पाणी नाही", "category_code": "water_leakage",
+        "locality": "Thara", "taluka": "Bhokar", "pincode": None, "urgency": 5}})
+    assert draft.status_code in (200, 201) and draft.json()["missing_fields"] == []
+    sent = client.post(f"/drafts/{draft.json()['id']}/submit", headers=citizen)
+    assert sent.status_code in (200, 201), sent.text
+    saved = connection.execute(text("SELECT description, pincode FROM complaints c JOIN users u ON u.id = c.citizen_id "
+                                    "WHERE u.username = 'ramesh_no_pin'")).one()
+    assert tuple(saved) == ("थारा गावात पाणी नाही", None)
 
 
 def test_not_json_at_all_is_refused(test_env):

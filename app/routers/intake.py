@@ -54,12 +54,13 @@ class Confirmation(BaseModel):
 
 # Offline extraction is intentionally conservative. Only offer existing catalog codes.
 HINTS = {
-    "water_leakage": r"(?:water|pipe|पाणी|पानी|पाण्य|पाइप|पाईप|जल).{0,50}(?:leak|burst|broken|गळ|बह|फुट|फट|लीक|रिस)|(?:leak|burst|broken).{0,20}(?:water|pipe)",
-    "low_water_pressure": r"low water pressure|कम दबाव|कमी दाब",
-    "streetlight": r"street ?light|पथदिव|स्ट्रीट लाइट",
-    "pothole": r"pothole|खड्ड|गड्ढ",
-    "garbage": r"garbage|rubbish|कचरा|कूड़ा",
-    "drainage": r"drain|नाली|गटार",
+    # English, Devanagari, and Hindi/Marathi typed in English letters ("paani ... toota").
+    "water_leakage": r"(?:water|pipe|पाणी|पानी|पाण्य|पाइप|पाईप|जल|paani|pani|nal|pipeline).{0,50}(?:leak|burst|broken|गळ|बह|फुट|फट|लीक|रिस|toot|tut|phat|fat|phut|futl|gal|beh)|(?:leak|burst|broken).{0,20}(?:water|pipe)",
+    "low_water_pressure": r"low water pressure|कम दबाव|कमी दाब|pressure (?:kam|kami|low)",
+    "streetlight": r"street ?light|पथदिव|स्ट्रीट लाइट|(?:street|gali|galli|rasta|road)\S* (?:ki |chi |la )?(?:light|batti)|batti (?:band|kharab)",
+    "pothole": r"pothole|खड्ड|गड्ढ|gaddh?a|khadd?a",
+    "garbage": r"garbage|rubbish|कचरा|कूड़ा|kachr?a|kooda|kuda",
+    "drainage": r"drain|नाली|गटार|naali|nali|gatar|gutter",
 }
 
 
