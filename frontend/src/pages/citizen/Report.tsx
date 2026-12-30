@@ -152,6 +152,7 @@ export function Report() {
 
   // Autosave a moment after each change, once the citizen has said something.
   useEffect(() => {
+    if (created || queued || submitting || !messages.some((m) => m.from === "citizen")) return;
     if (created || queued || !messages.some((m) => m.from === "citizen" && !m.rejected)) return;
     const timer = window.setTimeout(async () => {
       const id = draftId ?? newId();
@@ -171,7 +172,7 @@ export function Report() {
     }, 1200);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages, answers, skipped, preview]);
+  }, [messages, answers, skipped, preview, submitting]);
 
   // A report waiting for a connection was sent (from the banner or a retry here).
   useEffect(() => onPendingSent((id, complaint) => {

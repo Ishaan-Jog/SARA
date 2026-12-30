@@ -47,8 +47,10 @@ TRANSIENT_ERRORS = (LLMError, OperationalError, TimeoutError, ConnectionError)
 class Dependencies:
     """Everything external, injectable so tests never call a paid API."""
     session_factory: Callable[[], Session]
-    embed: Callable[[str], Sequence[float]]
-    recommend: Callable[[CaseMemoryRequest, CategoryPolicy, list[RetrievedCase]], RecommendationDraft]
+    # None = offline (no OPENAI_API_KEY): policy gate, SLA, notifications and work orders
+    # still run; case memory and duplicate detection are reported as unavailable.
+    embed: Callable[[str], Sequence[float]] | None
+    recommend: Callable[[CaseMemoryRequest, CategoryPolicy, list[RetrievedCase]], RecommendationDraft] | None
     chat_model: str
     concurrent: bool = True
     now: Callable[[], datetime] = field(default=lambda: datetime.now(timezone.utc))
@@ -60,7 +62,11 @@ def default_dependencies() -> Dependencies:
     from app.ai.llm import create_client
     from app.database import SessionLocal
 
-    client = create_client()
+    try:
+        client = create_client()
+    except LLMError:
+        # No key: run the agents that need no model rather than stopping all actions.
+        return Dependencies(session_factory=SessionLocal, embed=None, recommend=None, chat_model="offline")
     config = EmbeddingConfig.from_env()
     model = os.getenv("OPENAI_MODEL", "gpt-6-luna")
     return Dependencies(
@@ -114,6 +120,8 @@ def _case_memory(deps, complaint_id, rules, embedding, source_text) -> dict:
 def _case_memory_inner(deps, rules, embedding, source_text) -> dict:
     if rules is None or not rules.external_category_id:
         return {"status": "skipped", "reason": "UNMAPPED_CATEGORY"}
+    if embedding is None or deps.recommend is None:
+        return {"status": "unavailable", "reason": "NO_EMBEDDING_MODEL"}
     with deps.session_factory() as db:
         historical_policy = get_category_policy(db, rules.external_category_id)
         cases = retrieve_cases(db=db, query_embedding=embedding, category_id=rules.external_category_id,
@@ -278,8 +286,19 @@ def _run_job(job: dict, deps: Dependencies, trace_info: dict) -> str:
         # 2. Analyses only when policy allows text to reach external AI.
         analyses = {}
         if decision.external_ai_allowed:
-            embedding = _ensure_embedding(deps, complaint_id, source_text, source_hash)
+            embedding = None
+            if deps.embed is not None:
+                try:
+                    embedding = _ensure_embedding(deps, complaint_id, source_text, source_hash)
+                except LLMError:
+                    # Retry while attempts remain; on the last attempt carry on without the model,
+                    # so routing, SLA alerts, notifications and work orders are never lost.
+                    if job.get("attempts", 1) < job.get("max_attempts", 1):
+                        raise
+                    embedding = None
             analyses = _run_analyses(deps, complaint_id, rules, embedding, source_text)
+            if embedding is None:
+                analyses["duplicates"] = {"status": "unavailable", "reason": "NO_EMBEDDING_MODEL"}
 
         final = "completed" if decision.queue == "ROUTINE" else "needs_review"
         with observability.observe("decision", as_type="chain", input={

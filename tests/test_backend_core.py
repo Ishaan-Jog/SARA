@@ -267,11 +267,31 @@ def test_transient_failures_retry_then_fail_without_touching_complaint(test_env)
     for _ in range(3):
         statuses += [d["status"] for d in process_batch(deps)]
         clock["now"] += timedelta(hours=1)
-    assert statuses == ["retry_pending", "retry_pending", "failed"]
-    run = fetch(connection, "SELECT attempts, last_error_code FROM agent_runs WHERE complaint_id = :id",
+    # Retried twice; the last attempt carries on without the model instead of dropping all actions.
+    assert statuses == ["retry_pending", "retry_pending", "completed"]
+    run = fetch(connection, "SELECT attempts, status, result FROM agent_runs WHERE complaint_id = :id",
                 id=complaint["id"])[0]
-    assert run == {"attempts": 3, "last_error_code": "LLMError"}
+    assert run["attempts"] == 3 and run["status"] == "completed"
+    assert run["result"]["case_memory"]["status"] == "unavailable"
+    assert "citizen_notified" in run["result"]["actions"]
     assert client.get(f"/complaints/{complaint['id']}", headers=citizen).json()["status"] == "Assigned"
+
+
+def test_without_an_openai_key_actions_still_run(test_env):
+    """No OPENAI_API_KEY: the policy gate, notifications and work orders still happen;
+    case memory and duplicates are reported as unavailable."""
+    client, connection = test_env
+    seed_official_data(connection)
+    citizen = register_citizen(client, "offline_citizen")
+    complaint = submit(client, citizen, "C003")
+    deps, _ = deps_for(connection)
+    deps.embed, deps.recommend, deps.chat_model = None, None, "offline"
+    assert [d["status"] for d in process_batch(deps)] == ["completed"]
+    run = fetch(connection, "SELECT result FROM agent_runs WHERE complaint_id = :id", id=complaint["id"])[0]["result"]
+    assert run["case_memory"]["status"] == "unavailable" and run["duplicates"]["status"] == "unavailable"
+    assert "citizen_notified" in run["actions"]
+    queued = fetch(connection, "SELECT count(*) AS n FROM webhook_outbox WHERE complaint_id = :id", id=complaint["id"])[0]["n"]
+    assert queued >= 1
 
 
 def test_recurrence_finds_resolved_repeat_in_same_place(test_env):
