@@ -74,29 +74,28 @@ def authorize(db, user, action, *, restricted=False):
 
 def unrestricted_complaint():
     """Shared SQL filter for ordinary staff and model-facing reads."""
+    # category_policy uses the ACTIVE policy version's flags, else the V1 master (sql/014).
     return text("""NOT complaints.restricted AND NOT EXISTS (
-        SELECT FROM duplicate_category_policy p
-        JOIN demo_categories m ON m.category_id=p.demo_category_id
-        WHERE p.category_id=complaints.category_id
+        SELECT FROM category_policy m
+        WHERE m.mapped AND m.category_id=complaints.category_id
         AND (m.sensitive OR m.identity_hiding OR NOT m.auto_resolution_allowed)
     )""")
 
 
 def protected(db, category_id, *, lock=False):
-    """Adapt the existing SQL category bridge. No client-selected policy version."""
-    # Lock base rows, not the values-based mapping view.
-    suffix = " FOR SHARE OF m" if lock else ""
+    """Is this category protected under the ACTIVE policy (else the V1 master)?
+    No client-selected policy version. Unmapped categories are handled by the policy gate."""
+    if lock:
+        # Hold the category and the active version steady while the complaint is written.
+        db.execute(text("SELECT 1 FROM categories WHERE id = :id FOR SHARE"), {"id": category_id})
+        db.execute(text("SELECT 1 FROM policy_versions WHERE is_active FOR SHARE"))
     return bool(
         db.scalar(
-            text(
-                """
+            text("""
         SELECT m.sensitive OR m.identity_hiding OR NOT m.auto_resolution_allowed
-        FROM duplicate_category_policy p
-        JOIN demo_categories m ON m.category_id = p.demo_category_id
-        WHERE p.category_id = :id
-    """
-                + suffix
-            ),
+        FROM category_policy m
+        WHERE m.category_id = :id AND m.mapped
+    """),
             {"id": category_id},
         )
     )

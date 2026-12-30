@@ -155,7 +155,10 @@ export function EscalationPanel({
                 <span className="text-xs text-muted">· {fmtDateTime(ev.created_at)}</span>
               </div>
               <p className="mt-1 text-foreground">{ev.reason}</p>
-              <p className="text-xs text-muted">Actor: {ev.actor}</p>
+              <p className="text-xs text-muted">
+                Deadline {ev.previous_deadline ? fmtDateTime(ev.previous_deadline) : "none"} → {ev.new_deadline ? fmtDateTime(ev.new_deadline) : "a person takes over"}
+                {ev.simulated_clock ? " (simulated clock)" : ""}. By {ev.triggered_by}.
+              </p>
             </li>
           ))}
         </ol>

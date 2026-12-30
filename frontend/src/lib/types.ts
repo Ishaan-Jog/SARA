@@ -390,7 +390,10 @@ export interface EscalationEvent {
   trigger_type: string;
   trigger_key: string;
   reason: string;
-  actor: string;
+  triggered_by: string;
+  previous_deadline: string | null;
+  new_deadline: string | null;
+  simulated_clock: string | null;
   created_at: string;
 }
 
@@ -403,6 +406,8 @@ export interface EscalationTimeline {
   reopen_count: number;
   human_intervention_required: boolean;
   escalations: EscalationEvent[];
+}
+
 // Extension 06: recurring hotspots
 export type HotspotClass = "recurring" | "persistent_unrepaired" | "single_incident";
 

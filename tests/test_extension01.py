@@ -164,3 +164,37 @@ def test_local_rule_review_applies_to_new_complaints(test_env):
     assert too_many["ready"] is False and "between 1 and 500" in too_many["invalid_fields"]["affected_households"]
     asked = client.get(f"/complaints/{leak['id']}/questions", headers=citizen).json()["questions"]
     assert asked[0]["field_id"] == "affected_households" and asked[0]["error"] and (asked[0]["min"], asked[0]["max"]) == (1, 500)
+
+
+def test_official_v4_flags_apply_to_new_complaints(test_env):
+    """The official V4 marks C005 (water quality) sensitive and adds C031-C060. New complaints
+    must follow the ACTIVE flags, not the V1 master."""
+    client, connection = test_env
+    seed_official_data(connection)
+    admin, citizen = login(client, "test_admin"), register_citizen(client, "ext01_v4")
+    v4 = Path(__file__).parent.parent / "data" / "policy_updates" / "V4"
+    upload = {field: (name, (v4 / name).read_bytes(), "text/csv") for field, name in UPLOAD_NAMES.items()}
+
+    def decision(cid):
+        return tuple(connection.execute(text(
+            "SELECT queue, reason_code FROM complaint_policy_decisions WHERE complaint_id = :c"), {"c": cid}).one())
+
+    before = submit(client, citizen, "C005", description="Tap water is muddy and smells bad in our lane.",
+                    locality="Gunj", taluka="Biloli")
+    assert decision(before["id"]) == ("ROUTINE", "ELIGIBLE_ROUTINE")  # V1: not sensitive
+
+    assert client.post("/policy/versions/V4/activate", headers=admin, files=upload).json()["status"] == "activated"
+    # The open case is re-checked under V4 and protected.
+    assert connection.execute(text("SELECT restricted FROM complaints WHERE id = :c"), {"c": before["id"]}).scalar() is True
+
+    after = submit(client, citizen, "C005", description="Tap water is muddy again in our lane today.",
+                   locality="Gunj", taluka="Biloli")
+    assert decision(after["id"]) == ("RESTRICTED_REVIEW", "SENSITIVE_CATEGORY")
+    assert connection.execute(text("SELECT restricted FROM complaints WHERE id = :c"), {"c": after["id"]}).scalar() is True
+
+    tanker = client.post("/complaints", headers=citizen, json={
+        "title": "Tanker missed", "description": "The water tanker did not come to our street today.",
+        "category_code": "C032", "location": {"locality": "Gunj", "taluka": "Biloli", "pincode": "431710"}, "urgency": 3})
+    assert tanker.status_code == 201, tanker.text
+    assert tanker.json()["department"] == "Water Operations Cell"
+    assert decision(tanker.json()["id"])[1] != "UNMAPPED_CATEGORY"

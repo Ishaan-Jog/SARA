@@ -267,7 +267,8 @@ export const api = {
   escalationTimeline: (complaintId: number) =>
     request<EscalationTimeline>(`/escalations/${complaintId}/timeline`),
   sweepEscalations: (payload: { as_of?: string; complaint_id?: number }) =>
-    request<EscalationEvent[]>("/escalations/sweep", { method: "POST", json: payload }),
+    request<{ escalated_count: number; escalations: EscalationEvent[] }>("/escalations/sweep", { method: "POST", json: payload })
+      .then((r) => r.escalations),
   // extension 06: recurring hotspots
   hotspots: (params: { lookback_days?: number; include_single?: boolean; include_unrepaired?: boolean; include_history?: boolean; as_of?: string; taluka?: string; locality?: string }) =>
     request<HotspotList>(`/hotspots${q(params)}`),

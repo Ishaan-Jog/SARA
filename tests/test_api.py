@@ -337,8 +337,9 @@ def test_access_and_lifecycle(test_env):
     )
 
     assert logs.status_code == 200
-    # 5 lifecycle events + 1 policy decision recorded at registration
-    assert len(logs.json()) == 6
+    # 5 lifecycle events + 1 policy decision at registration + 1 escalation on dispute (Extension 07)
+    assert len(logs.json()) == 7
+    assert any(log["action"].startswith("Escalated duty_officer -> supervisor") for log in logs.json())
     assert any(
         log["action"].startswith("Policy: ")
         and log["actor"] == "SYSTEM:policy"

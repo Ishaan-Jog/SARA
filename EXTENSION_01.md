@@ -37,9 +37,15 @@ The version log is written in the same transaction as the change, so it always m
 - Citizen complaint page: **A few more details**, with one input per missing question (text, number with range, yes/no, or a choice).
 - Case view: **Policy and extra questions**, showing the version, what is still missing, the answers, and each routing change ("Public Works Department → Road Inspection Department, deadline … → …").
 
+## Official files
+
+The official **V4** update is in [data/policy_updates/V4/](data/policy_updates/README.md) (28 departments, 60 categories, 240 local rules, 8 questions, plus 8,000 official test cases in `policy_cases.csv`, which is not uploaded). Upload its four CSV files on **Live policy**. `data/` itself stays the V1 baseline: never copy an update over it. Add the official V2 and V3 folders next to V4 when you have them.
+
+After V4, new complaints follow V4's sensitivity flags too: a new C005 (water quality) complaint goes to restricted review, and V4's new categories (C031–C060) are routed normally instead of "unmapped" ([sql/014_active_policy_flags.sql](sql/014_active_policy_flags.sql)).
+
 ## Sample bundles
 
-The official HackFusion update files are not in the repo. `python scripts/make_policy_samples.py policy_samples` writes samples built from `data/`, in the brief's story:
+For rehearsal without the official V2 and V3 files: `python scripts/make_policy_samples.py policy_samples` writes samples built from `data/`, in the brief's story:
 
 - **V2**: potholes in Nanded go to a new Road Inspection Department with 4 days, and every pothole report must name the nearest landmark.
 - **V3**: leaks must say how many households are affected (1–500), and leaks in Kandhar need human review within 2 days.

@@ -1,157 +1,99 @@
-﻿"""Extension 07 tests: reopening on dispute, level-by-level SLA escalation,
-simulated clock, idempotency, human intervention flag, and unified timeline."""
+﻿"""Extension 07: a dispute reopens the same grievance and moves it up one level; missed
+deadlines move it up again; a missed senior deadline flags human intervention.
+Runs through the API with a simulated clock, inside the rolled-back test transaction."""
+from datetime import datetime, timedelta
+from pathlib import Path
 
-from datetime import datetime, timedelta, timezone
-from uuid import uuid4
-import pytest
 from sqlalchemy import text
 
-from app import escalations, services
-from app.database import SessionLocal
-from app.models import Complaint, User
+from tests.test_api import login, register_citizen, test_env  # noqa: F401
+from tests.test_backend_core import make_officer, seed_official_data, submit
+
+V4 = Path(__file__).parent.parent / "data" / "policy_updates" / "V4"
+UPLOAD = {"departments": "department_directory.csv", "categories": "grievance_category_master.csv",
+          "local_rules": "local_rules.csv", "fields": "fields.csv"}
 
 
-@pytest.fixture()
-def ext07_env():
-    db = SessionLocal()
-    tag = uuid4().hex[:8]
-    citizen_id = None
-    admin_id = None
-    cid = None
-    t0 = datetime(2026, 12, 30, 10, 0, 0, tzinfo=timezone.utc)
-    try:
-        dept = db.execute(text("SELECT id FROM departments ORDER BY id ASC LIMIT 1")).scalar_one()
-        cat = db.execute(text("SELECT id FROM categories ORDER BY id ASC LIMIT 1")).scalar_one()
-
-        citizen_id = db.execute(
-            text("""
-                INSERT INTO users (username, password_hash, role, department_id)
-                VALUES (:u, 'test-hash', 'citizen', NULL)
-                RETURNING id
-            """),
-            {"u": f"ext07_citizen_{tag}"},
-        ).scalar_one()
-
-        admin_id = db.execute(
-            text("""
-                INSERT INTO users (username, password_hash, role, department_id)
-                VALUES (:u, 'test-hash', 'admin', NULL)
-                RETURNING id
-            """),
-            {"u": f"ext07_admin_{tag}"},
-        ).scalar_one()
-
-        initial_deadline = t0 + timedelta(hours=24)
-        cid = db.execute(
-            text("""
-                INSERT INTO complaints (
-                    title, description, locality, taluka, pincode, urgency, status, department_id, category_id,
-                    citizen_id, created_at, sla_deadline, resolved_at,
-                    escalation_level, current_owner_role, reopen_count,
-                    human_intervention_required
-                )
-                VALUES (
-                    :title, 'Test pothole near main road', 'Test Locality', 'Test Taluka', '411001', 2, 'Resolved',
-                    :dept, :cat, :citizen, :created_at, :dl, :resolved_at,
-                    'duty_officer', 'duty_officer', 0, FALSE
-                )
-                RETURNING id
-            """),
-            {
-                "title": f"Ext07 demo {tag}",
-                "dept": dept,
-                "cat": cat,
-                "citizen": citizen_id,
-                "created_at": t0,
-                "dl": initial_deadline,
-                "resolved_at": t0 + timedelta(hours=2),
-            },
-        ).scalar_one()
-        db.commit()
-
-        yield {
-            "db": db,
-            "cid": cid,
-            "citizen_id": citizen_id,
-            "admin_id": admin_id,
-            "t0": t0,
-        }
-    finally:
-        db.rollback()
-        if cid is not None:
-            db.execute(text("DELETE FROM complaint_escalations WHERE complaint_id = :id"), {"id": cid})
-            db.execute(text("DELETE FROM audit_logs WHERE complaint_id = :id"), {"id": cid})
-            db.execute(text("DELETE FROM complaints WHERE id = :id"), {"id": cid})
-        if citizen_id is not None:
-            db.execute(text("DELETE FROM users WHERE id = :id"), {"id": citizen_id})
-        if admin_id is not None:
-            db.execute(text("DELETE FROM users WHERE id = :id"), {"id": admin_id})
-        db.commit()
-        db.close()
+def at(value: str) -> datetime:
+    return datetime.fromisoformat(value)
 
 
-def test_dispute_then_missed_deadlines_full_chain(ext07_env):
-    db = ext07_env["db"]
-    cid = ext07_env["cid"]
-    t0 = ext07_env["t0"]
+def test_dispute_then_missed_deadlines_under_one_id(test_env):
+    client, connection = test_env
+    seed_official_data(connection)
+    make_officer(connection, "water_ext07", "D002")
+    make_officer(connection, "power_ext07", "D005")
+    officer, other, admin = login(client, "water_ext07"), login(client, "power_ext07"), login(client, "test_admin")
+    citizen = register_citizen(client, "ext07_citizen")
 
-    citizen = db.get(User, ext07_env["citizen_id"])
-    complaint = db.get(Complaint, cid)
-    orig_created_at = complaint.created_at
+    case = submit(client, citizen, "C003")
+    created = case["created_at"]
+    first_deadline = case["sla_deadline"]
+    client.patch(f"/complaints/{case['id']}/status", headers=officer, json={"status": "In Progress"})
+    done = client.patch(f"/complaints/{case['id']}/status", headers=officer,
+                        json={"status": "Resolved", "resolution_note": "Pipe joint replaced and tested."})
+    assert done.status_code == 200, done.text
 
-    # 1. Citizen disputes resolution -> reopens same ID & escalates duty_officer -> supervisor
-    reopened = services.reopen_complaint(db, cid, citizen)
-    assert reopened.id == cid
-    assert reopened.status == "Reopened"
+    # 1. The citizen disputes: same ID, reopened, moved to the supervisor with a new deadline.
+    reopened = client.post(f"/complaints/{case['id']}/reopen", headers=citizen)
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["id"] == case["id"] and reopened.json()["status"] == "Reopened"
+    timeline = client.get(f"/escalations/{case['id']}/timeline", headers=officer).json()
+    assert timeline["escalation_level"] == "supervisor" and timeline["reopen_count"] == 1
+    assert timeline["escalations"][0]["trigger_type"] == "dispute"
+    assert at(timeline["escalations"][0]["previous_deadline"]) == at(first_deadline)
+    supervisor_deadline = at(timeline["current_deadline"])
 
-    tl1 = escalations.get_timeline(db, cid)
-    assert tl1["complaint_id"] == cid
-    assert tl1["escalation_level"] == "supervisor"
-    assert tl1["current_owner_role"] == "supervisor"
-    assert tl1["reopen_count"] == 1
-    assert tl1["human_intervention_required"] is False
-    assert tl1["original_created_at"] == orig_created_at.isoformat()
-    assert len(tl1["escalations"]) == 1
-    assert tl1["escalations"][0]["trigger_type"] == "dispute"
+    # Only staff who can see the case read its timeline; only admins run the clock.
+    assert client.get(f"/escalations/{case['id']}/timeline", headers=other).status_code == 404
+    assert client.get(f"/escalations/{case['id']}/timeline", headers=citizen).status_code == 403
+    assert client.post("/escalations/sweep", headers=officer, json={}).status_code == 403
 
-    # 2. Simulated clock misses supervisor deadline -> escalates supervisor -> senior_officer
-    sup_deadline = datetime.fromisoformat(tl1["current_deadline"])
-    sim_after_sup = sup_deadline + timedelta(minutes=1)
-    swept1 = escalations.sweep_overdue_escalations(
-        db, actor="SYSTEM:test", as_of=sim_after_sup, complaint_id=cid
-    )
-    db.commit()
-    assert len(swept1) == 1
-    assert swept1[0]["from_level"] == "supervisor"
-    assert swept1[0]["to_level"] == "senior_officer"
+    # 2. Simulated clock: the supervisor misses the deadline -> senior officer.
+    late = (supervisor_deadline + timedelta(minutes=1)).isoformat()
+    swept = client.post("/escalations/sweep", headers=admin, json={"as_of": late, "complaint_id": case["id"]}).json()
+    assert [(e["from_level"], e["to_level"]) for e in swept["escalations"]] == [("supervisor", "senior_officer")]
+    # Each trigger is processed once.
+    again = client.post("/escalations/sweep", headers=admin, json={"as_of": late, "complaint_id": case["id"]}).json()
+    assert again["escalated_count"] == 0
 
-    # 3. Idempotency check: re-running sweep at the same deadline does NOT double-escalate
-    swept_dup = escalations.sweep_overdue_escalations(
-        db, actor="SYSTEM:test", as_of=sim_after_sup + timedelta(minutes=5), complaint_id=cid
-    )
-    db.commit()
-    assert swept_dup == []
+    # 3. The senior officer misses the deadline -> human intervention.
+    senior_deadline = at(client.get(f"/escalations/{case['id']}/timeline", headers=officer).json()["current_deadline"])
+    final = client.post("/escalations/sweep", headers=admin,
+                        json={"as_of": (senior_deadline + timedelta(minutes=1)).isoformat(), "complaint_id": case["id"]}).json()
+    assert final["escalations"][0]["to_level"] == "human_intervention"
+    assert final["escalations"][0]["human_intervention_required"] is True
 
-    # 4. Simulated clock misses senior_officer deadline -> flags human intervention
-    tl2 = escalations.get_timeline(db, cid)
-    sen_deadline = datetime.fromisoformat(tl2["current_deadline"])
-    sim_after_sen = sen_deadline + timedelta(minutes=1)
-    swept2 = escalations.sweep_overdue_escalations(
-        db, actor="SYSTEM:test", as_of=sim_after_sen, complaint_id=cid
-    )
-    db.commit()
-    assert len(swept2) == 1
-    assert swept2[0]["to_level"] == "human_intervention"
-    assert swept2[0]["human_intervention_required"] is True
+    # 4. One ID, original age kept, every previous deadline and reason kept, each new owner notified once.
+    timeline = client.get(f"/escalations/{case['id']}/timeline", headers=officer).json()
+    assert timeline["complaint_id"] == case["id"] and at(timeline["original_created_at"]) == at(created)
+    events = timeline["escalations"]
+    assert [e["to_level"] for e in events] == ["supervisor", "senior_officer", "human_intervention"]
+    assert at(events[1]["previous_deadline"]) == at(events[0]["new_deadline"])
+    assert at(events[2]["previous_deadline"]) == at(events[1]["new_deadline"])
+    assert all(e["reason"] for e in events) and timeline["human_intervention_required"] is True
+    audiences = connection.execute(text(
+        "SELECT audience FROM notification_outbox WHERE complaint_id = :c AND template LIKE 'escalation.%' ORDER BY id"),
+        {"c": case["id"]}).scalars().all()
+    assert audiences == ["supervisor", "senior_officer", "human_intervention"]
+    # Nothing closes the case; the citizen's evidence of the dispute stays in the audit trail.
+    assert client.get(f"/complaints/{case['id']}", headers=citizen).json()["status"] == "Reopened"
 
-    # 5. Unified timeline under ONE complaint ID
-    tl_final = escalations.get_timeline(db, cid)
-    assert tl_final["complaint_id"] == cid
-    assert tl_final["original_created_at"] == orig_created_at.isoformat()
-    assert tl_final["escalation_level"] == "human_intervention"
-    assert tl_final["human_intervention_required"] is True
-    assert [e["to_level"] for e in tl_final["escalations"]] == [
-        "supervisor",
-        "senior_officer",
-        "human_intervention",
-    ]
+
+def test_escalation_hours_come_from_the_active_policy(test_env):
+    client, connection = test_env
+    seed_official_data(connection)
+    admin, citizen = login(client, "test_admin"), register_citizen(client, "ext07_v4")
+    files = {field: (name, (V4 / name).read_bytes(), "text/csv") for field, name in UPLOAD.items()}
+    assert client.post("/policy/versions/V4/activate", headers=admin, files=files).json()["status"] == "activated"
+
+    # Official V4: potholes (C001) escalate after 12 h at supervisor level and 6 h at senior level.
+    case = submit(client, citizen, "C001", locality="Lahan", taluka="Ardhapur")
+    missed = at(case["sla_deadline"]) + timedelta(minutes=1)
+    first = client.post("/escalations/sweep", headers=admin, json={"as_of": missed.isoformat(), "complaint_id": case["id"]}).json()
+    step = first["escalations"][0]
+    assert step["trigger_type"] == "sla_miss" and step["to_level"] == "supervisor"
+    assert at(step["new_deadline"]) - missed == timedelta(hours=12)
+    second_at = at(step["new_deadline"]) + timedelta(minutes=1)
+    second = client.post("/escalations/sweep", headers=admin, json={"as_of": second_at.isoformat(), "complaint_id": case["id"]}).json()
+    assert at(second["escalations"][0]["new_deadline"]) - second_at == timedelta(hours=6)

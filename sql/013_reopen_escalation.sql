@@ -31,12 +31,25 @@ CREATE TABLE IF NOT EXISTS complaint_escalations (
 CREATE INDEX IF NOT EXISTS complaint_escalations_complaint_idx
     ON complaint_escalations (complaint_id, created_at ASC, id ASC);
 
+-- The new owner is notified: allow the senior-officer and human-intervention audiences.
+ALTER TABLE notification_outbox DROP CONSTRAINT IF EXISTS notification_outbox_audience_check;
+ALTER TABLE notification_outbox ADD CONSTRAINT notification_outbox_audience_check
+    CHECK (audience IN ('citizen', 'department_queue', 'restricted_queue', 'review_queue', 'supervisor',
+                        'senior_officer', 'human_intervention'));
+
 DO $$
+DECLARE
+    r text;
 BEGIN
-    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sara_tester') THEN
-        GRANT SELECT, INSERT, UPDATE ON complaint_escalations TO sara_tester;
-        GRANT USAGE, SELECT ON SEQUENCE complaint_escalations_id_seq TO sara_tester;
-    END IF;
+    FOREACH r IN ARRAY CASE WHEN current_database() LIKE '%test%'
+                            THEN ARRAY['sara_tester']
+                            ELSE ARRAY['sara_app', 'sara_developer'] END
+    LOOP
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+            EXECUTE format('GRANT SELECT, INSERT, UPDATE ON public.complaint_escalations TO %I', r);
+            EXECUTE format('GRANT USAGE, SELECT ON SEQUENCE public.complaint_escalations_id_seq TO %I', r);
+        END IF;
+    END LOOP;
 END $$;
 
 COMMIT;
