@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { AlertOctagon, Clock, History, ShieldAlert } from "lucide-react";
 import { api } from "../lib/api";
 import { fmtDateTime, humanize } from "../lib/format";

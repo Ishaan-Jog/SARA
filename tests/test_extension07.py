@@ -1,4 +1,4 @@
-﻿"""Extension 07: a dispute reopens the same grievance and moves it up one level; missed
+"""Extension 07: a dispute reopens the same grievance and moves it up one level; missed
 deadlines move it up again; a missed senior deadline flags human intervention.
 Runs through the API with a simulated clock, inside the rolled-back test transaction."""
 from datetime import datetime, timedelta
