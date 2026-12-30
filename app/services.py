@@ -142,46 +142,6 @@ def register_in_transaction(
         raise ServiceError(
             422,
             "Invalid complaint category"
-        now = datetime.now(timezone.utc)
-        # Extension 01: the ACTIVE policy version decides department, deadline and the
-        # extra questions for new complaints, without a restart.
-        routing = active_routing(db, category.external_category_id, data.location.taluka)
-        department = (db.get(Department, routing["department_id"]) if routing else None) or category.department
-        sla = timedelta(days=routing["sla_days"]) if routing else timedelta(hours=category.sla_hours)
-
-        # A sensitive matter or malformed input restricts the case; a phone number alone
-        # does not (it stays out of AI inputs and public views instead).
-        restricted = protected(db, category.id, lock=True) or restricts(" ".join([
-            data.title, data.description, data.location.locality, data.location.taluka]))
-        if restricted:
-            event(db, "RESTRICTED_REPORT", actor=user.id, action="register",
-                  decision="REQUIRE_HUMAN_REVIEW")
-        ai_meta = {}
-        if data.ai_formatted_description and data.ai_formatted_description.strip() != data.description.strip():
-            ai_meta["ai_formatted_description"] = data.ai_formatted_description.strip()
-
-        complaint = Complaint(
-            restricted=restricted,
-            title=data.title,
-            description=data.description,
-            ai_metadata=ai_meta,
-
-            citizen_id=user.id,
-
-            category=category,
-            department=department,
-
-            locality=data.location.locality,
-            taluka=data.location.taluka,
-            pincode=data.location.pincode,
-
-            urgency=data.urgency,
-            status="Pending" if restricted else "Assigned",
-            created_at=now,
-
-            sla_deadline=now + sla,
-            policy_version=routing["version"] if routing else None,
-            missing_fields=routing["required_fields"] if routing else [],
         )
 
     now = datetime.now(timezone.utc)
