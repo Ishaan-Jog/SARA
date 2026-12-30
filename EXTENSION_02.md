@@ -77,7 +77,7 @@ Test security rows intentionally survive operational rollbacks. They are isolate
 
 ## The chatbot answers only civic complaints
 
-`/intake/extract` first checks that the message is a civic complaint ([app/ai/relevance.py](app/ai/relevance.py), no model, English, Hindi and Marathi). Anything else gets a polite reply in the citizen's language and nothing is drafted:
+`/intake/extract` first checks that the message is a civic complaint ([app/ai/relevance.py](app/ai/relevance.py), no model). It understands English, Hindi and Marathi, in Devanagari or typed in English letters ("paani nahi aa raha", "rastyavar khadda"). Anything else gets a polite reply in the citizen's language and nothing is drafted:
 
 | Input | Reply code | Logged as a security event |
 |---|---|---|
