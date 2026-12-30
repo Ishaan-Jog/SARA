@@ -32,4 +32,5 @@ def to_complaint_response(complaint: Complaint, *, hidden=False) -> ComplaintRes
         policy_version=complaint.policy_version,
         missing_fields=list(complaint.missing_fields or []),
         answers={} if hidden else dict(complaint.answers_json or {}),
+        ai_formatted_description=None if hidden else (complaint.ai_metadata or {}).get("ai_formatted_description"),
     )

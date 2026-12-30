@@ -82,8 +82,8 @@ export function Report() {
       department: category ? departments.find((x) => x.id === category.department_id)?.name ?? null : null,
       title: pick<string>("title", d?.title) ?? category?.name ?? null,
       // The offline draft only has a placeholder ("Reported issue: …"); the citizen's own first message says more.
-      description: pick<string>("description", d?.description && !/^Reported issue:/i.test(d.description) ? d.description : null)
-        ?? (firstMessage ? firstMessage.slice(0, 1000) : d?.description ?? null),
+      description: pick<string>("description", firstMessage ? firstMessage.slice(0, 1000) : null)
+        ?? (d?.description && !/^Reported issue:/i.test(d.description) ? d.description : null),
       locality: pick<string>("locality", d?.location.locality),
       taluka: pick<string>("taluka", d?.location.taluka),
       pincode: pick<string>("pincode", d?.location.pincode),
@@ -103,6 +103,12 @@ export function Report() {
       ? {
           title: details.title.slice(0, 100),
           description: details.description,
+          ai_formatted_description:
+            preview.draft.description &&
+            !/^Reported issue:/i.test(preview.draft.description) &&
+            preview.draft.description.trim() !== details.description.trim()
+              ? preview.draft.description.trim()
+              : null,
           category_code: details.category_code,
           location: { locality: details.locality, taluka: details.taluka, pincode: details.pincode || null },
           urgency: details.urgency,

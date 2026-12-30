@@ -148,6 +148,7 @@ class Complaint(Base):
     answers_json: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     missing_fields: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
     invalid_fields: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    ai_metadata: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
 
     department: Mapped[Department] = relationship(
         back_populates="complaints"

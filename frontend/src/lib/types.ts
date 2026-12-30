@@ -35,6 +35,7 @@ export interface Location {
 export interface ComplaintCreate {
   title: string;
   description: string;
+  ai_formatted_description?: string | null;
   category_code: string;
   location: Location;
   urgency: number;
@@ -60,6 +61,7 @@ export interface Complaint {
   policy_version?: string | null;
   missing_fields?: string[];
   answers?: Record<string, unknown>;
+  ai_formatted_description?: string | null;
 }
 
 export interface Draft {
