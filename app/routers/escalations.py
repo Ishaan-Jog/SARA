@@ -3,6 +3,7 @@ from pydantic import BaseModel
 from fastapi import APIRouter, HTTPException, Path
 from sqlalchemy import text
 
+from app import services
 from app.authorization import authorize
 from app.database import DatabaseSession
 from app.escalations import get_timeline, sweep_overdue_escalations
@@ -44,6 +45,7 @@ def read_escalation_timeline(
     complaint_id: int = Path(gt=0),
 ):
     authorize(db, user, "status")
+    services.find_complaint(db, complaint_id, user)  # officers only see their own department's cases
     data = get_timeline(db, complaint_id)
     if not data:
         raise HTTPException(status_code=404, detail="Complaint not found")

@@ -56,19 +56,23 @@ def get_category_policy(
 
     statement = text(
         """
-        SELECT
-            category_id,
-            category,
-            subcategory,
-            responsible_department_id,
-            sensitive,
-            identity_hiding,
-            auto_resolution_allowed,
-            policy_note
-
-        FROM demo_categories
-
-        WHERE category_id = :category_id
+        SELECT category_id, category, subcategory, responsible_department_id,
+               sensitive, identity_hiding, auto_resolution_allowed, policy_note
+        FROM (
+            -- The ACTIVE policy version wins over the V1 master (Extension 01).
+            SELECT pc.category_id, pc.category, pc.subcategory, pc.responsible_department_id,
+                   pc.sensitive, pc.identity_hiding, pc.auto_resolution_allowed, pc.policy_note, 0 AS rank
+            FROM policy_categories pc
+            JOIN policy_versions pv ON pv.version = pc.version AND pv.is_active
+            WHERE pc.category_id = :category_id
+            UNION ALL
+            SELECT category_id, category, subcategory, responsible_department_id,
+                   sensitive, identity_hiding, auto_resolution_allowed, policy_note, 1
+            FROM demo_categories
+            WHERE category_id = :category_id
+        ) rules
+        ORDER BY rank
+        LIMIT 1
         """
     )
 

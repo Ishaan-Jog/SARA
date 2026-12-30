@@ -118,9 +118,9 @@ def find_candidates(
 
             WHERE id = :incoming_id
               AND NOT EXISTS (SELECT FROM complaints WHERE id = :incoming_id AND restricted)
-              AND EXISTS (SELECT FROM duplicate_category_policy p
-                          JOIN demo_categories m ON m.category_id=p.demo_category_id
-                          WHERE p.category_id=duplicate_eligible.category_id AND m.auto_resolution_allowed)
+              AND EXISTS (SELECT FROM category_policy m
+                          WHERE m.mapped AND m.category_id=duplicate_eligible.category_id
+                          AND m.auto_resolution_allowed)
             """
         ),
         {

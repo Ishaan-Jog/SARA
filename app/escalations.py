@@ -34,12 +34,16 @@ def _hours_for_level(db: Session, category_id: int | None, target_level: str) ->
     if target_level == "human_intervention":
         return None
     if category_id:
+        # Hours per level come from the ACTIVE policy version (escalation_hours
+        # "supervisor|senior" in the category master); defaults otherwise.
         row = db.execute(
             text(
                 """
-                SELECT supervisor_hours, senior_hours
-                FROM categories
-                WHERE id = :cid
+                SELECT pc.supervisor_hours, pc.senior_hours
+                FROM categories c
+                JOIN policy_categories pc ON pc.category_id = c.external_category_id
+                JOIN policy_versions pv ON pv.version = pc.version AND pv.is_active
+                WHERE c.id = :cid
                 """
             ),
             {"cid": category_id},

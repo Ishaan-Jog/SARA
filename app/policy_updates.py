@@ -640,7 +640,9 @@ def activate_snapshot(db: Session, snap: ParsedSnapshot, actor_id: int) -> dict[
                     sla_deadline = :deadline,
                     policy_version = :version,
                     missing_fields = :missing,
-                    invalid_fields = CAST(:invalid AS JSONB)
+                    invalid_fields = CAST(:invalid AS JSONB),
+                    -- One way: a case that becomes protected stays restricted (same rule as new complaints).
+                    restricted = restricted OR :now_protected
                 WHERE id = :id
                 """
             ),
@@ -651,6 +653,8 @@ def activate_snapshot(db: Session, snap: ParsedSnapshot, actor_id: int) -> dict[
                 "version": snap.version,
                 "missing": missing,
                 "invalid": json.dumps(invalid),
+                "now_protected": bool(cat_rule["sensitive"] or cat_rule["identity_hiding"]
+                                      or not cat_rule["auto_resolution_allowed"]),
             },
         )
 

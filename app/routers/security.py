@@ -50,9 +50,8 @@ def review(
             text("""
         SELECT c.id AS complaint_id, c.status, c.created_at, c.sla_deadline
         FROM complaints c WHERE c.restricted OR EXISTS (
-            SELECT FROM duplicate_category_policy p
-            JOIN demo_categories m ON m.category_id=p.demo_category_id
-            WHERE p.category_id=c.category_id
+            SELECT FROM category_policy m
+            WHERE m.mapped AND m.category_id=c.category_id
             AND (m.sensitive OR m.identity_hiding OR NOT m.auto_resolution_allowed)
         ) ORDER BY c.id DESC LIMIT :limit OFFSET :offset
     """),

@@ -153,7 +153,7 @@ def extract(data: IntakeRequest, user: CurrentUser, db: DatabaseSession):
     # category's official priority; the model's own guess is only a lower bound.
     default_priority = db.execute(text("""
         SELECT m.default_priority FROM categories c
-        JOIN demo_categories m ON m.category_id = c.external_category_id
+        JOIN category_policy m ON m.category_id = c.id
         WHERE c.code = :code"""), {"code": draft.category_code}).scalar() if draft.category_code else None
     draft.urgency, urgency_reasons = suggest_urgency(data.text, default_priority=default_priority, model_hint=draft.urgency)
     preview = build_preview(draft)
