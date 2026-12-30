@@ -187,7 +187,7 @@ def extract(data: IntakeRequest, user: CurrentUser, db: DatabaseSession):
                 # A model never receives citizen names, street addresses or a PIN.
                 # Keep locally sourced location facts and ask for unknown fields.
                 intent = getattr(generated, "intent", None)
-                if intent in {"NEEDS_DETAILS", "OFF_TOPIC"}:
+                if intent == "OFF_TOPIC" or (intent == "NEEDS_DETAILS" and not relevance.accepted):
                     reason = intent
                 elif intent == "REPORT" and generated.description:
                     reason = None
