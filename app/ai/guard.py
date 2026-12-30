@@ -72,7 +72,8 @@ def scan(value: str, source: Source = "CITIZEN_INPUT", patterns=PATTERNS) -> Ass
     cleaned = "".join(c for c in value if c.isprintable() or c in "\r\n\t")
     normalized = unquote(cleaned)
     codes = [k for k, regex in patterns.items() if regex.search(normalized)]
-    if cleaned != value or "\ufffd" in value or len(value) > 3000:
+    # Length alone is not a format problem: a citizen may write up to two pages.
+    if cleaned != value or "\ufffd" in value or len(value) > 8000:
         codes.append("INPUT_FORMAT")
     review = bool(CONTACT.search(normalized) or SENSITIVE.search(normalized))
     if review:
@@ -195,6 +196,31 @@ def cleared_history(row):
         not scan("\n".join(fields), "RETRIEVED_CASE").suspicious
         and synthetic_sources().get(row.grievance_id) == fields
     )
+
+
+# Secrets and identity documents restrict a case; ordinary contact details do not.
+SECRET = re.compile(
+    r"\bbearer\s+\S{6,}|\bsk-[A-Za-z0-9_-]{8,}|\b(?:api[ _-]?key|password|passwd|otp|pin code is|cvv)\b|"
+    r"\b[A-Z]{5}\d{4}[A-Z]\b|(?<!\d)\d{4}[ -]\d{4}[ -]\d{4}(?!\d)|\b(?:aadhaar|aadhar|passport|pan card|"
+    r"account (?:no|number)|a/c no|ifsc)\b|आधार|पासपोर्ट|पॅन|पैन कार्ड|खाते क्रमांक|खाता संख्या",
+    re.I,
+)
+# Invisible joiners typed by Devanagari keyboards or left by copy-paste are not tampering.
+INVISIBLE = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff"))
+
+
+def restricts(value: str) -> bool:
+    """Does this complaint text make the case restricted (hidden from staff without
+    clearance)? Sensitive matters do (harassment, assault, identity hidden), so do secrets
+    and identity documents (tokens, passwords, Aadhaar, PAN, bank account) and malformed
+    or obfuscated input. Ordinary contact details (a phone number, an email, "my name
+    is") do not: the assigned officer needs them, and they are still kept away from the
+    AI and from public views by `scan(...).requires_review` and `plain()`."""
+    value = unicodedata.normalize("NFKC", (value or "")[:8192]).translate(INVISIBLE)
+    text_ = unquote(value)
+    if SENSITIVE.search(text_) or SECRET.search(text_):
+        return True
+    return any(f.code in {"INPUT_FORMAT", "OBFUSCATED_INPUT"} for f in scan(value).findings)
 
 
 def safe_output(value, limit=1500):

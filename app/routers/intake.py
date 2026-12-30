@@ -1,3 +1,4 @@
+import logging
 """Only a citizen's explicit submission crosses from draft to operational state.
 
 Extension 02 (offline-first, owner-bound previews, guarded model input) combined
@@ -14,7 +15,6 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
-from openai import OpenAIError
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from sqlalchemy import select, text
 
@@ -35,6 +35,7 @@ from app.models import Category
 from app.schemas import ComplaintCreate, ComplaintResponse
 from app.security import CurrentUser
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/intake", tags=["AI Intake"])
 
 
@@ -194,7 +195,9 @@ def extract(data: IntakeRequest, user: CurrentUser, db: DatabaseSession):
                     draft.category_code, generated.category_code, catalog
                 ):
                     draft = generated
-        except (LLMError, OpenAIError):
+        except Exception:  # timeout, network, malformed answer: the chat must never fail
+            # The citizen keeps going with the local draft; the reason is only logged.
+            logger.warning("AI draft unavailable; using the local draft", exc_info=True)
             event(
                 db,
                 "DRAFT_UNAVAILABLE",
