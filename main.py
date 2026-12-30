@@ -34,6 +34,10 @@ from app.tasks import has_incomplete_required_tasks
 from app.routers import tasks as tasks_router
 from app.routers import escalations
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 load_dotenv()
 VERSION = os.environ["VERSION"]
 
@@ -142,13 +146,17 @@ async def database_error_handler(
     request: Request,
     exc: SQLAlchemyError
 ):
+    logger.exception(
+        "Database error on %s %s",
+        request.method,
+        request.url.path,
+    )
     return JSONResponse(
         status_code=500,
         content={
             "detail": "Internal database error"
         }
     )
-
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):

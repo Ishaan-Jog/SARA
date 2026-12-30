@@ -52,8 +52,8 @@ def test_registration_bounds(un, pw, valid):
 
 
 @pytest.mark.parametrize("field,value", [
-    ("title", "1234"), ("title", "t"*101), ("description", "123456789"),
-    ("description", "d"*1001), ("locality", "X"), ("taluka", "Y"*101),
+    ("title", "1234"), ("title", "t"*101), ("description", "   "),
+    ("description", "d"*4001),  # citizen words: any length 1-4000 (rule of 30 Dec; was 10-1000) ("locality", "X"), ("taluka", "Y"*101),
     ("pincode", "012345"), ("pincode", "4110337"), ("pincode", "41103a"),
     ("urgency", True), ("urgency", 0), ("urgency", 6), ("urgency", "3"),
 ])

@@ -1,3 +1,4 @@
+import logging
 """Only a citizen's explicit submission crosses from draft to operational state.
 
 Extension 02 (offline-first, owner-bound previews, guarded model input) combined
@@ -14,7 +15,6 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
-from openai import OpenAIError
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from sqlalchemy import select, text
 
@@ -22,6 +22,7 @@ from app import services
 from app.ai.extraction import extract_complaint
 from app.ai.relevance import MESSAGES, assess as assess_relevance, is_civic
 from app.ai.guard import inspect_input, event, CONTACT, public_terms
+from app.ai.location import extract_location
 from app.ai.intake import build_preview, load_intake_categories
 from app.ai.urgency import suggest_urgency
 from app.ai.llm import create_client, LLMError
@@ -34,6 +35,7 @@ from app.models import Category
 from app.schemas import ComplaintCreate, ComplaintResponse
 from app.security import CurrentUser
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/intake", tags=["AI Intake"])
 
 
@@ -52,12 +54,13 @@ class Confirmation(BaseModel):
 
 # Offline extraction is intentionally conservative. Only offer existing catalog codes.
 HINTS = {
-    "water_leakage": r"(?:water|pipe|पाणी|पानी|पाण्य|पाइप|पाईप|जल).{0,50}(?:leak|burst|broken|गळ|बह|फुट|फट|लीक|रिस)|(?:leak|burst|broken).{0,20}(?:water|pipe)",
-    "low_water_pressure": r"low water pressure|कम दबाव|कमी दाब",
-    "streetlight": r"street ?light|पथदिव|स्ट्रीट लाइट",
-    "pothole": r"pothole|खड्ड|गड्ढ",
-    "garbage": r"garbage|rubbish|कचरा|कूड़ा",
-    "drainage": r"drain|नाली|गटार",
+    # English, Devanagari, and Hindi/Marathi typed in English letters ("paani ... toota").
+    "water_leakage": r"(?:water|pipe|पाणी|पानी|पाण्य|पाइप|पाईप|जल|paani|pani|nal|pipeline).{0,50}(?:leak|burst|broken|गळ|बह|फुट|फट|लीक|रिस|toot|tut|phat|fat|phut|futl|gal|beh)|(?:leak|burst|broken).{0,20}(?:water|pipe)",
+    "low_water_pressure": r"low water pressure|कम दबाव|कमी दाब|pressure (?:kam|kami|low)",
+    "streetlight": r"street ?light|पथदिव|स्ट्रीट लाइट|(?:street|gali|galli|rasta|road)\S* (?:ki |chi |la )?(?:light|batti)|batti (?:band|kharab)",
+    "pothole": r"pothole|खड्ड|गड्ढ|gaddh?a|khadd?a",
+    "garbage": r"garbage|rubbish|कचरा|कूड़ा|kachr?a|kooda|kuda",
+    "drainage": r"drain|नाली|गटार|naali|nali|gatar|gutter",
 }
 
 
@@ -75,6 +78,20 @@ def address_pair(prefix):
         if any(not (c.isalpha() or unicodedata.category(c).startswith("M") or c in " -") for c in part):
             return None
     return locality, city
+
+
+def combined_location(value, address, landmark, taluka, pin):
+    """Location read on the server from the citizen's words (the model never sees places).
+
+    app.ai.location understands landmarks, chowk/nagar/road, villages and talukas in three
+    languages; the "locality, city PIN" reader and the PIN pattern fill what it leaves out."""
+    found = extract_location(value)
+    if address:  # an explicit "locality, city 431801" wins
+        found["locality"], found["taluka"] = found["locality"] or address[0], found["taluka"] or address[1]
+    found["locality"] = found["locality"] or (landmark.group() if landmark else None)
+    found["taluka"] = found["taluka"] or (taluka.group(1) if taluka else None)
+    found["pincode"] = "".join(pin.group().split()) if pin else found["pincode"]
+    return found
 
 
 def local_draft(value, catalog):
@@ -110,11 +127,7 @@ def local_draft(value, catalog):
         category_code=code,
         urgency=None,
         language=language,
-        location=dict(
-            locality=address[0] if address else landmark.group() if landmark else None,
-            taluka=address[1] if address else taluka.group(1) if taluka else None,
-            pincode="".join(pin.group().split()) if pin else None,
-        ),
+        location=combined_location(value, address, landmark, taluka, pin),
     )
 
 
@@ -133,6 +146,16 @@ def extract(data: IntakeRequest, user: CurrentUser, db: DatabaseSession):
     assessment = inspect_input(db, actor, data.text)
     # Extension 02: answer only civic complaints. Anything else gets a polite reply
     # and nothing is drafted; insults inside a real complaint are masked.
+    # A follow-up message ("it's near the temple") needs no civic words of its own,
+    # but an insult, an order or an empty "ok" is refused instead of joining the complaint.
+    if data.latest and data.latest.strip() != data.text.strip():
+        newest = assess_relevance(data.latest)
+        if newest.code in {"ABUSIVE", "NOT_A_COMPLAINT", "TOO_SHORT"}:
+            if newest.code != "TOO_SHORT":
+                event(db, f"{newest.code}_INPUT", actor=actor, source="CITIZEN_INPUT",
+                      action="intake", decision="BLOCK_ACTION", severity="medium")
+            db.commit()
+            raise HTTPException(status_code=422, detail={"code": newest.code, "message": newest.message})
     relevance = assess_relevance(data.text)
     reason = relevance.code
     if reason in {"ABUSIVE", "NOT_A_COMPLAINT", "TOO_SHORT"}:
@@ -173,7 +196,9 @@ def extract(data: IntakeRequest, user: CurrentUser, db: DatabaseSession):
                     draft.category_code, generated.category_code, catalog
                 ):
                     draft = generated
-        except (LLMError, OpenAIError):
+        except Exception:  # timeout, network, malformed answer: the chat must never fail
+            # The citizen keeps going with the local draft; the reason is only logged.
+            logger.warning("AI draft unavailable; using the local draft", exc_info=True)
             event(
                 db,
                 "DRAFT_UNAVAILABLE",
