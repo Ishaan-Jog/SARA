@@ -1,5 +1,7 @@
 """Extension 05: resumable drafts, one grievance per retried submission, and citizens who never reply."""
 import uuid
+
+import pytest
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import text
@@ -15,7 +17,8 @@ def count_complaints(connection, username):
         "SELECT count(*) FROM complaints c JOIN users u ON u.id = c.citizen_id WHERE u.username = :u"), {"u": username}).scalar()
 
 
-def test_unfinished_report_resumes_and_a_retried_submission_creates_one_grievance(test_env):
+@pytest.mark.parametrize("skip_pin", [False, True])
+def test_unfinished_report_resumes_and_a_retried_submission_creates_one_grievance(test_env, skip_pin):
     client, connection = test_env
     seed_official_data(connection)
     citizen = register_citizen(client, "ext05_citizen")
@@ -39,6 +42,10 @@ def test_unfinished_report_resumes_and_a_retried_submission_creates_one_grievanc
     report_id = preview.json()["report_id"]
     final = {"title": "Pipeline leakage", "description": CHAT_TEXT, "category_code": "C003", "urgency": 3,
              "location": {"locality": "Bus Stand", "taluka": "Bhokar", "pincode": "431801"}, "report_id": report_id}
+    if skip_pin:
+        final["location"]["pincode"] = None
+        final["skipped"] = ["pincode"]
+        final["description"] = CHAT_TEXT.replace("431801 ", "")
     patched = client.patch(f"/drafts/{draft_id}", headers=citizen, json={"payload": final})
     assert patched.status_code == 200 and patched.json()["missing_fields"] == []
 
@@ -46,6 +53,7 @@ def test_unfinished_report_resumes_and_a_retried_submission_creates_one_grievanc
     key = {"Idempotency-Key": str(uuid.uuid4())}
     sent = client.post(f"/drafts/{draft_id}/submit", headers={**citizen, **key})
     assert sent.status_code == 201, sent.text
+    assert sent.json()["location"]["pincode"] == final["location"]["pincode"]
     retried = client.post(f"/drafts/{draft_id}/submit", headers={**citizen, **key})
     assert retried.status_code == 200 and retried.json()["id"] == sent.json()["id"]
     assert count_complaints(connection, "ext05_citizen") == 1

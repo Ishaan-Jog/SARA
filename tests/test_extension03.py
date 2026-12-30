@@ -7,6 +7,7 @@ from sqlalchemy import text
 
 from app import tasks as task_service
 from app.database import SessionLocal
+from app.models import User
 
 
 @pytest.fixture()
@@ -76,18 +77,19 @@ def ext03_env():
 def test_parallel_and_blocked_dependency_flow(ext03_env):
     db = ext03_env["db"]
     cid = ext03_env["complaint_id"]
+    actor = db.get(User, ext03_env["admin_id"])
     deadline = datetime.now(timezone.utc) + timedelta(days=2)
 
     water = task_service.create_task(
-        db, cid, department_id=ext03_env["dept_water"], title="Repair burst pipe", deadline_at=deadline
+        db, cid, actor=actor, department_id=ext03_env["dept_water"], title="Repair burst pipe", deadline_at=deadline
     )
     elec = task_service.create_task(
-        db, cid, department_id=ext03_env["dept_elec"], title="Inspect streetlight", deadline_at=deadline
+        db, cid, actor=actor, department_id=ext03_env["dept_elec"], title="Inspect streetlight", deadline_at=deadline
     )
     road = task_service.create_task(
         db,
         cid,
-        department_id=ext03_env["dept_road"],
+        actor=actor, department_id=ext03_env["dept_road"],
         title="Repair road surface",
         deadline_at=deadline,
         depends_on_task_ids=[water["id"]],
@@ -105,24 +107,24 @@ def test_parallel_and_blocked_dependency_flow(ext03_env):
 
     # Cannot start Road while Water is unfinished
     with pytest.raises(task_service.TaskError) as exc:
-        task_service.update_task_status(db, road["id"], "in_progress")
+        task_service.update_task_status(db, road["id"], "in_progress", actor=actor)
     assert exc.value.status_code == 409
 
     # Grievance cannot be closed while required tasks remain open
     assert task_service.has_incomplete_required_tasks(db, cid) is True
 
     # Completing Water automatically unlocks Road
-    task_service.update_task_status(db, water["id"], "done")
+    task_service.update_task_status(db, water["id"], "done", actor=actor)
     db.commit()
 
-    refreshed = {t["id"]: t for t in task_service.list_tasks(db, cid)}
+    refreshed = {t["id"]: t for t in task_service.list_tasks(db, cid, actor=actor)}
     assert refreshed[road["id"]]["status"] == "ready"
     assert refreshed[road["id"]]["can_start_now"] is True
     assert refreshed[road["id"]]["blocked_by_task_ids"] == []
 
     # Complete remaining tasks -> closure guard clears
-    task_service.update_task_status(db, elec["id"], "done")
-    task_service.update_task_status(db, road["id"], "done")
+    task_service.update_task_status(db, elec["id"], "done", actor=actor)
+    task_service.update_task_status(db, road["id"], "done", actor=actor)
     db.commit()
     assert task_service.has_incomplete_required_tasks(db, cid) is False
 
@@ -130,18 +132,18 @@ def test_parallel_and_blocked_dependency_flow(ext03_env):
 def test_handoff_loop_stops_and_escalates(ext03_env):
     db = ext03_env["db"]
     cid = ext03_env["complaint_id"]
-    uid = ext03_env["user_id"]
+    actor = db.get(User, ext03_env["admin_id"])
     dept_a = ext03_env["dept_water"]
     dept_b = ext03_env["dept_road"]
 
     task = task_service.create_task(
-        db, cid, department_id=dept_a, title="Clear blocked drain"
+        db, cid, actor=actor, department_id=dept_a, title="Clear blocked drain"
     )
     db.commit()
 
     # Transfer A -> B (no progress)
     after_ab = task_service.transfer_task(
-        db, task["id"], to_department_id=dept_b, reason="Not our jurisdiction", transferred_by=uid
+        db, task["id"], to_department_id=dept_b, reason="Not our jurisdiction", actor=actor
     )
     db.commit()
     assert after_ab["loop_flagged"] is False
@@ -150,7 +152,7 @@ def test_handoff_loop_stops_and_escalates(ext03_env):
 
     # Transfer B -> A (no progress) => loop detected & escalated
     after_aba = task_service.transfer_task(
-        db, task["id"], to_department_id=dept_a, reason="Returning unchanged", transferred_by=uid
+        db, task["id"], to_department_id=dept_a, reason="Returning unchanged", actor=actor
     )
     db.commit()
     assert after_aba["loop_flagged"] is True
@@ -163,6 +165,6 @@ def test_handoff_loop_stops_and_escalates(ext03_env):
     # Further transfers are blocked
     with pytest.raises(task_service.TaskError) as exc:
         task_service.transfer_task(
-            db, task["id"], to_department_id=dept_b, reason="Try again", transferred_by=uid
+            db, task["id"], to_department_id=dept_b, reason="Try again", actor=actor
         )
     assert exc.value.status_code == 409

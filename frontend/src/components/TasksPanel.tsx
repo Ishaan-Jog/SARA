@@ -38,7 +38,7 @@ export function TasksPanel({ complaintId, onTaskChange }: { complaintId: number;
     );
   }
 
-  const [tasks, departments] = loaded.data!;
+  const [{ tasks, can_create, editable }, departments] = loaded.data!;
   const deptName = (id: number) => departments.find((d) => d.id === id)?.name ?? `Dept #${id}`;
   const openCount = tasks.filter((t) => t.required && t.status !== "done").length;
 
@@ -68,16 +68,16 @@ export function TasksPanel({ complaintId, onTaskChange }: { complaintId: number;
             </Badge>
           )}
         </div>
-        <Button onClick={() => setShowAdd((v) => !v)}>
+        {can_create && <Button onClick={() => setShowAdd((v) => !v)}>
           <Plus className="size-4" aria-hidden />
           {showAdd ? "Close" : "Add task"}
-        </Button>
+        </Button>}
       </header>
 
       <div className="space-y-4 px-5 py-4">
         {actionError && <ErrorNote message={actionError} />}
 
-        {showAdd && (
+        {can_create && showAdd && (
           <AddTaskForm
             complaintId={complaintId}
             departments={departments}
@@ -92,7 +92,7 @@ export function TasksPanel({ complaintId, onTaskChange }: { complaintId: number;
 
         {tasks.length === 0 ? (
           <p className="text-muted">
-            No department tasks yet. Add parallel tasks (e.g. Water, Electricity) or dependent tasks that unlock automatically.
+            No department tasks yet.
           </p>
         ) : (
           <ul className="space-y-3">
@@ -112,7 +112,7 @@ export function TasksPanel({ complaintId, onTaskChange }: { complaintId: number;
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
+                  {editable.includes(t.id) && <div className="flex flex-wrap gap-2">
                     {t.status === "ready" && (
                       <Button busy={busyId === t.id} onClick={() => changeStatus(t.id, "in_progress")}>
                         Start
@@ -129,7 +129,7 @@ export function TasksPanel({ complaintId, onTaskChange }: { complaintId: number;
                         Transfer
                       </Button>
                     )}
-                  </div>
+                  </div>}
                 </div>
 
                 {t.blocked_by_task_ids.length > 0 && (
@@ -164,7 +164,7 @@ export function TasksPanel({ complaintId, onTaskChange }: { complaintId: number;
                   </div>
                 )}
 
-                {transferringId === t.id && (
+                {editable.includes(t.id) && transferringId === t.id && (
                   <TransferForm
                     task={t}
                     departments={departments}

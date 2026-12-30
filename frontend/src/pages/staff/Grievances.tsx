@@ -1,13 +1,37 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
+import { useAuth } from "../../lib/auth";
+import { TasksPanel } from "../../components/TasksPanel";
 import { relativeDeadline, hoursUntil, fmtDate } from "../../lib/format";
 import type { ComplaintStatus } from "../../lib/types";
 import { PageHeader } from "../../components/StaffLayout";
 import { Table } from "../../components/staff";
 import { ErrorNote, Spinner, StatusBadge, inputClass, useLoad } from "../../components/ui";
 
+function DelegatedTasks() {
+  const cases = useLoad(api.delegatedCases);
+  const [selected, setSelected] = useState<number | null>(null);
+  if (cases.error) return <ErrorNote message={cases.error} onRetry={cases.reload} />;
+  if (!cases.data?.length) return null;
+  return (
+    <section className="mb-5 space-y-3">
+      <label className="block font-semibold" htmlFor="delegated-case">Tasks from other departments</label>
+      <select id="delegated-case" className={`${inputClass} max-w-xs`}
+        value={selected && cases.data.includes(selected) ? selected : ""}
+        onChange={e => setSelected(Number(e.target.value) || null)}>
+        <option value="">Select a complaint number</option>
+        {cases.data.map(id => <option key={id} value={id}>#{id}</option>)}
+      </select>
+      {selected && cases.data.includes(selected) && (
+        <TasksPanel key={selected} complaintId={selected} onTaskChange={cases.reload} />
+      )}
+    </section>
+  );
+}
+
 export function Grievances() {
+  const { user } = useAuth();
   const complaints = useLoad(() => api.allComplaints());
   const categories = useLoad(() => api.categories());
   const [status, setStatus] = useState<ComplaintStatus | "">("");
@@ -30,6 +54,7 @@ export function Grievances() {
   return (
     <>
       <PageHeader title="Grievances" description="Most urgent first. Open a row for the full AI analysis, evidence and actions." />
+      {user?.role === "officer" && <DelegatedTasks />}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <input aria-label="Search" placeholder="Search number, title or locality" className={`${inputClass} max-w-xs`} value={query} onChange={(e) => setQuery(e.target.value)} />
         <select aria-label="Status" className={`${inputClass} w-auto`} value={status} onChange={(e) => setStatus(e.target.value as ComplaintStatus | "")}>

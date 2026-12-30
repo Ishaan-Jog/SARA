@@ -4,6 +4,9 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "test": "node --test tests/logic.test.mjs",
+    "test:browser": "npm run build && node --test tests/browser.test.mjs",
+    "test:integration": "npm run build && node --test tests/integration.test.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --noEmit",
@@ -22,6 +25,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "6.4.0",
+    "playwright-core": "^1.66.1",
     "tailwindcss": "4.3.5",
     "typescript": "7.1.2",
     "vite": "8.4.6"

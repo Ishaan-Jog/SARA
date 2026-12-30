@@ -16,6 +16,7 @@ ROLES = {
     "reopen": {"citizen"},
     "confirm": {"citizen"},
     "status": {"officer", "admin"},
+    "tasks": {"officer", "admin"},
     "escalate": {"admin"},
     "incident": {"admin"},
     "security": {"admin"},

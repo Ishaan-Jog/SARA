@@ -46,7 +46,11 @@ def compute_missing_fields(payload: dict[str, Any]) -> list[str]:
     """Return missing baseline fields for a partial complaint draft."""
     payload = flatten_payload(payload)
     missing: list[str] = []
+    # PIN is optional on Location. Keep asking until explicitly skipped.
+    skipped = payload.get("skipped")
     for key in BASELINE_REQUIRED_FIELDS:
+        if key == "pincode" and isinstance(skipped, list) and "pincode" in skipped:
+            continue
         val = payload.get(key)
         if val is None or (isinstance(val, str) and not val.strip()):
             missing.append(key)

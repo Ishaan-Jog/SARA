@@ -224,6 +224,10 @@ Staff open **Recurring hotspots** to see places where a problem came back after 
 
 ## 8c. Department tasks, hand-off loops and escalations (Extensions 03 and 07)
 
+The complaint department coordinates the task list. Officers can create tasks for other departments on open, unrestricted cases. Only the current task department or an administrator can change or transfer a task. A handoff removes the former owner. In **Staff → Grievances → Tasks from other departments**, receiving officers see their assigned work without access to the full case, sibling tasks or hand-off notes. Protected cases require clearance to read and an administrator to change. Only administrators may complete escalated tasks. Reopen a resolved or closed complaint before changing its tasks.
+
+The task list API still returns an array by default. Add `?with_permissions=true` for the panel's `tasks`, `can_create` and `editable` task IDs. `GET /tasks/delegated` returns complaint references for outstanding cross-department work. Every mutation checks permissions again.
+
 Officers and admins split multi-department complaints into linked tasks with dependencies (`blocked_by_task_ids`, `can_start_now`) in the case view (**Tasks** panel). Sending an unchanged task back in an `A → B → A` loop stops further transfers, marks it `escalated` and alerts an escalation owner; required tasks block marking a grievance Resolved or Closed. Citizen disputes and missed SLA deadlines escalate one tier at a time (**duty officer → supervisor → senior officer → human intervention**), keeping original age, evidence and prior deadlines under one complaint ID. The case-view escalation panel includes a simulated clock for demos.
 
 ## 9. Seeing your changes

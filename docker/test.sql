@@ -9,10 +9,8 @@ ALTER TABLE public.complaint_embeddings
 ALTER TABLE public.complaints
     ALTER COLUMN title TYPE varchar(200),
     ALTER COLUMN description SET NOT NULL,
-    ALTER COLUMN pincode SET NOT NULL,
     ALTER COLUMN urgency DROP DEFAULT,
     ALTER COLUMN status TYPE varchar(20),
-    DROP COLUMN ai_metadata,
     DROP CONSTRAINT complaints_description_check,
     DROP CONSTRAINT complaints_locality_check,
     DROP CONSTRAINT complaints_pincode_check,

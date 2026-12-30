@@ -217,6 +217,14 @@ def plain(value):
 PUBLIC_TERMS = frozenset(
     """
 a an the of what is my show me check status list complaints complaint help case grievance
+i we want would like need can could you please somebody someone raise submit register
+to for with have having flag bring attention out help file lodge tell share something wrong here happening trouble issue problem concern concerns
+how do go about where should who contact regarding our neighbourhood neighborhood village
+nobody comes anymore hasn't stopped collection collected days weeks blocked drains
+taps dry electricity outage blackout dark trucks come pick up overflowing stinks
+joke jokes poem write sing song homework recipe cricket play tell story explain why
+mujhe karni hai shikayat darj samasya dikkat madad mala takrar karaychi aahe
+मला माझी समस्या तक्रार नोंदवायची करायची अडचण सांगा मदत मुझे शिकायत दर्ज करनी समस्या मदद चाहिए
 sla deadline when how many days category categories department departments hours time urgency
 please for about are in near there at has been not since days day week last today yesterday
 broken pipe pipeline burst water leakage leaking leak low pressure supply electricity

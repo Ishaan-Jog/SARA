@@ -47,6 +47,14 @@ def restricted_complaint():
     )
 
 
+def officer_case_filter(user: User):
+    """Case safeguards shared by parent departments and delegated task reads."""
+    conditions = [Complaint.citizen_id.is_not(None)]
+    if not user.restricted_clearance:
+        conditions.extend([~restricted_complaint(), unrestricted_complaint()])
+    return and_(*conditions)
+
+
 def visibility_filter(user: User):
     if user.role == "admin":
         return true()
@@ -55,19 +63,7 @@ def visibility_filter(user: User):
         return Complaint.citizen_id == user.id
 
     if user.role == "officer":
-        conditions = [
-            Complaint.department_id == user.department_id,
-            Complaint.citizen_id.is_not(None)
-        ]
-
-        # Restricted cases are for cleared officers only. Two independent signals:
-        # the policy decision (RESTRICTED_REVIEW) and Extension 02's
-        # complaints.restricted flag / protected category mapping.
-        if not user.restricted_clearance:
-            conditions.append(~restricted_complaint())
-            conditions.append(unrestricted_complaint())
-
-        return and_(*conditions)
+        return and_(Complaint.department_id == user.department_id, officer_case_filter(user))
 
     return false()
 

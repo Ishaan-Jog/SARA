@@ -55,6 +55,7 @@ def draft_model_for(codes: tuple[str, ...]) -> type[ComplaintDraftBase]:
     return create_model(
         "ComplaintDraft",
         __base__=ComplaintDraftBase,
+        intent=(Literal["REPORT", "NEEDS_DETAILS", "OFF_TOPIC"] | None, Field(default=None, exclude=True)),
         category_code=(Literal[codes] | None, ...),
     )
 
