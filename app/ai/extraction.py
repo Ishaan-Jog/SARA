@@ -66,6 +66,14 @@ def _extract(text, client, model, categories):
     if len(text) > 3000:
         raise ValueError("Complaint text is too long.")
 
+    if categories:
+        instructions += """
+Classify intent by meaning across English, Hindi, Marathi and code-switching.
+REPORT means a real civic problem is described, including indirect accounts.
+NEEDS_DETAILS means someone wants help reporting but has not said what happened.
+OFF_TOPIC means unrelated requests, trivia or creative writing even if they
+mention a civic topic. Return null draft fields for either non-report.
+Input has been privacy-filtered. Do not invent missing names or places."""
     if scan(text).suspicious:
         raise LLMError("Use manual intake.")
     try:
@@ -126,7 +134,7 @@ def _extract(text, client, model, categories):
 
     try:
         draft = draft_model.model_validate(
-            draft.model_dump() if isinstance(draft, ComplaintDraftBase) else draft
+            {**dict(draft), 'location': draft.location.model_dump()} if isinstance(draft, ComplaintDraftBase) else draft
         )
     except ValidationError:
         raise LLMError("Invalid draft") from None

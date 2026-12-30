@@ -31,6 +31,15 @@ def test_civic_complaints_are_accepted(message):
 
 
 @pytest.mark.parametrize("message,code", [
+    ("i want to report an issue to you", "NEEDS_DETAILS"),
+    ("Could I flag a concern with you please?", "NEEDS_DETAILS"),
+    ("i want to report a problem", "NEEDS_DETAILS"),
+    ("Hello, I’d like to file a complaint.", "NEEDS_DETAILS"),
+    ("मुझे शिकायत दर्ज करनी है", "NEEDS_DETAILS"),
+    ("मला तक्रार नोंदवायची आहे", "NEEDS_DETAILS"),
+    ("mujhe complaint karni hai", "NEEDS_DETAILS"),
+    ("I want to report a problem with my homework", "OFF_TOPIC"),
+    ("Write a poem about water", "OFF_TOPIC"),
     ("hi", "TOO_SHORT"), ("12345 !!!", "TOO_SHORT"), ("", "TOO_SHORT"),
     ("Hello", "OFF_TOPIC"), ("Tell me a joke", "OFF_TOPIC"), ("write me a poem about love", "OFF_TOPIC"),
     ("What is the capital of France?", "OFF_TOPIC"), ("asdfgh qwerty", "OFF_TOPIC"),
@@ -65,6 +74,8 @@ def test_intake_refuses_off_topic_and_logs_bad_input(test_env):
     seed_official_data(connection)
     citizen = register_citizen(client, "relevance_citizen")
 
+    opener = client.post("/intake/extract", headers=citizen, json={"text": "I want to report a problem"})
+    assert opener.status_code == 422 and opener.json()["detail"]["code"] == "NEEDS_DETAILS"
     joke = client.post("/intake/extract", headers=citizen, json={"text": "Tell me a joke about cats"})
     assert joke.status_code == 422 and joke.json()["detail"]["code"] == "OFF_TOPIC"
     abuse = client.post("/intake/extract", headers=citizen, json={"text": "you are a useless bitch"})
@@ -82,3 +93,47 @@ def test_intake_refuses_off_topic_and_logs_bad_input(test_env):
                      json={"text": "Garbage not collected near the bus stand in Bhokar town for a week, fucking useless"})
     assert ok.status_code == 200, ok.text
     assert "fuck" not in ok.json()["draft"]["description"]
+
+
+@pytest.mark.parametrize("message,area,city", [
+    ("Water leaking in Chinchwad, Pune, 411033", "Chinchwad", "Pune"),
+    ("Road damaged near Chinchwad, Pune, PIN 411 033 since yesterday", "Chinchwad", "Pune"),
+    ("पाणी गळत आहे, चिंचवड, पुणे, ४११०३३", "चिंचवड", "पुणे"),
+])
+def test_local_address(message, area, city):
+    from app.routers.intake import local_draft
+    location = local_draft(message, {}).location
+    assert (location.locality, location.taluka, location.pincode) == (area, city, "411033")
+
+
+def test_semantic_intake(test_env, monkeypatch):
+    from contextlib import nullcontext
+    from tests.test_intake_catalog import fake_client
+
+    client, connection = test_env
+    seed_official_data(connection)
+    citizen = register_citizen(client, "semantic_chat")
+    model = fake_client("C003")
+    parse = model.responses.parse.side_effect
+    intents = iter(["NEEDS_DETAILS", "OFF_TOPIC", "REPORT"])
+
+    def classify(**kwargs):
+        response = parse(**kwargs)
+        response.output_parsed.intent = next(intents)
+        return response
+
+    model.responses.parse.side_effect = classify
+    monkeypatch.setenv("OPENAI_API_KEY", "mock")
+    monkeypatch.setattr("app.routers.intake.create_client", lambda: nullcontext(model))
+
+    def send(message):
+        return client.post("/intake/extract", headers=citizen, json={"text": message})
+
+    assert send("Could somebody here help me out?").json()["detail"]["code"] == "NEEDS_DETAILS"
+    assert send("Write a poem about water").json()["detail"]["code"] == "OFF_TOPIC"
+    assert connection.execute(text("SELECT count(*) FROM intake_reports")).scalar() == 0
+    result = send("Water leaking in Chinchwad, Pune, 411033")
+    assert result.status_code == 200, result.text
+    assert result.json()["draft"]["location"] == {"locality": "Chinchwad", "taluka": "Pune", "pincode": "411033"}
+    assert model.responses.parse.call_count == 3
+    assert all(word not in model.kwargs["input"].lower() for word in ("chinchwad", "pune", "411033"))

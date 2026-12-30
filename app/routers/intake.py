@@ -8,6 +8,7 @@ model's code through categories.external_category_id.
 
 import os
 import re
+import unicodedata
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -19,8 +20,8 @@ from sqlalchemy import select, text
 
 from app import services
 from app.ai.extraction import extract_complaint
-from app.ai.relevance import assess as assess_relevance
-from app.ai.guard import inspect_input, event, CONTACT
+from app.ai.relevance import MESSAGES, assess as assess_relevance, is_civic
+from app.ai.guard import inspect_input, event, CONTACT, public_terms
 from app.ai.intake import build_preview, load_intake_categories
 from app.ai.urgency import suggest_urgency
 from app.ai.llm import create_client, LLMError
@@ -60,6 +61,22 @@ HINTS = {
 }
 
 
+def address_pair(prefix):
+    """Read editable locality and city/taluka candidates immediately before a PIN."""
+    prefix = re.sub(r"\bpin(?:\s*code)?\s*[:=-]?\s*$", "", prefix, flags=re.I)
+    parts = re.split(r"[,;\n]", prefix.rstrip(" ,;\n-"))
+    if len(parts) < 2:
+        return None
+    locality = re.split(r"\b(?:in|at|near|from|locality|area)\s+|[:.!?।(]", parts[-2], flags=re.I)[-1].strip()
+    city = re.sub(r"^(?:city|taluka|district)\s*[:=-]?\s+", "", parts[-1].strip(), flags=re.I)
+    for part in (locality, city):
+        if not 2 <= len(part) <= 60 or len(part.split()) > 4 or not part[0].isalpha():
+            return None
+        if any(not (c.isalpha() or unicodedata.category(c).startswith("M") or c in " -") for c in part):
+            return None
+    return locality, city
+
+
 def local_draft(value, catalog):
     matches = [
         k
@@ -68,7 +85,9 @@ def local_draft(value, catalog):
     ]
     code = matches[0] if len(matches) == 1 else None
     title = catalog[code].name if code else None
-    pin = re.search(r"(?<!\d)[1-9]\d{5}(?!\d)", value)
+    digits = "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in value)
+    pin = re.search(r"(?<!\d)[1-9]\d{2}[ \t]?\d{3}(?!\d)", digits)
+    address = address_pair(value[:pin.start()]) if pin else None
     landmark = re.search(r"\bbus (?:stand|station|stop)\b|बस स्थानक|बस स्टैंड", value, re.I)
     taluka = re.search(
         r"\b(?:in|at)\s+([a-zA-Z-]{2,40})(?=\s+(?:town|taluka)|[.,]|$)", value, re.I
@@ -92,9 +111,9 @@ def local_draft(value, catalog):
         urgency=None,
         language=language,
         location=dict(
-            locality=landmark.group() if landmark else None,
-            taluka=taluka.group(1) if taluka else None,
-            pincode=pin.group() if pin else None,
+            locality=address[0] if address else landmark.group() if landmark else None,
+            taluka=address[1] if address else taluka.group(1) if taluka else None,
+            pincode="".join(pin.group().split()) if pin else None,
         ),
     )
 
@@ -115,7 +134,8 @@ def extract(data: IntakeRequest, user: CurrentUser, db: DatabaseSession):
     # Extension 02: answer only civic complaints. Anything else gets a polite reply
     # and nothing is drafted; insults inside a real complaint are masked.
     relevance = assess_relevance(data.text)
-    if not relevance.accepted:
+    reason = relevance.code
+    if reason in {"ABUSIVE", "NOT_A_COMPLAINT", "TOO_SHORT"}:
         if relevance.code in {"ABUSIVE", "NOT_A_COMPLAINT"}:
             event(db, f"{relevance.code}_INPUT", actor=actor, source="CITIZEN_INPUT",
                   action="intake", decision="BLOCK_ACTION", severity="medium")
@@ -131,7 +151,10 @@ def extract(data: IntakeRequest, user: CurrentUser, db: DatabaseSession):
         review |= protected(db, catalog[draft.category_code].id)
     categories = load_intake_categories(db)
     db.commit()
-    if not assessment.suspicious and not review and categories and os.getenv("OPENAI_API_KEY"):
+    # A filtered fragment such as "my" cannot refute a locally recognised grievance.
+    projection = public_terms(text_in)
+    usable = projection and (not relevance.accepted or is_civic(projection))
+    if usable and not assessment.suspicious and not review and categories and os.getenv("OPENAI_API_KEY"):
         try:
             with create_client() as client:
                 generated = extract_complaint(
@@ -140,6 +163,11 @@ def extract(data: IntakeRequest, user: CurrentUser, db: DatabaseSession):
                 )
                 # A model never receives citizen names, street addresses or a PIN.
                 # Keep locally sourced location facts and ask for unknown fields.
+                intent = getattr(generated, "intent", None)
+                if intent in {"NEEDS_DETAILS", "OFF_TOPIC"}:
+                    reason = intent
+                elif intent == "REPORT" and generated.description:
+                    reason = None
                 generated.location = draft.location
                 if not draft.category_code or same_category(
                     draft.category_code, generated.category_code, catalog
@@ -154,6 +182,9 @@ def extract(data: IntakeRequest, user: CurrentUser, db: DatabaseSession):
                 action="extract",
                 decision="CONTINUE_SAFE_PROCESSING",
             )
+    if reason:
+        db.commit()
+        raise HTTPException(422, detail={"code": reason, "message": MESSAGES[reason]})
     if draft.category_code not in catalog:
         draft.category_code = None
         review = True

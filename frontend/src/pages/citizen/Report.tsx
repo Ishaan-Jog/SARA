@@ -14,7 +14,7 @@ import { Button, ErrorNote, Field, StatusBadge, inputClass, useLoad } from "../.
 
 /** rejected: a message SARA declined (not a civic complaint); it is shown but never used. */
 type Msg = { id: number; from: "sara" | "citizen"; text: string; at: Date; lang: Lang; rejected?: boolean };
-const REJECT_CODES = ["TOO_SHORT", "ABUSIVE", "NOT_A_COMPLAINT", "OFF_TOPIC"] as const;
+const REJECT_CODES = ["NEEDS_DETAILS", "TOO_SHORT", "ABUSIVE", "NOT_A_COMPLAINT", "OFF_TOPIC"] as const;
 type FieldKey = "category_code" | "locality" | "taluka" | "pincode" | "urgency" | "title" | "description";
 
 /** Values the citizen gave in answer to a direct question. They win over the AI draft. */
@@ -39,6 +39,7 @@ export function Report() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; tone: "info" | "error" } | null>(null);
   const [editing, setEditing] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [created, setCreated] = useState<Complaint | null>(null);
   const nextId = useRef(1);
@@ -67,7 +68,7 @@ export function Report() {
   }, [messages, busy]);
 
   const citizenText = messages.filter((m) => m.from === "citizen" && !m.rejected).map((m) => m.text).join("\n");
-  const firstMessage = messages.find((m) => m.from === "citizen")?.text ?? "";
+  const firstMessage = messages.find((m) => m.from === "citizen" && !m.rejected)?.text ?? "";
 
   // Merge: the citizen's direct answers override the AI draft; their own words fill the description.
   const details = useMemo(() => {
@@ -263,6 +264,7 @@ export function Report() {
 
   async function submit() {
     if (!preview || !payload) return;
+    setSubmitError(null);
     setSubmitting(true);
     setError(null);
     // Written to this device first, then sent with a fixed Idempotency-Key: if the
@@ -280,7 +282,7 @@ export function Report() {
         setQueued(item);
       } else {
         removePending(username, item.draftId);
-        setError((err as Error).message);
+        setSubmitError((err as Error).message);
       }
     } finally {
       setSubmitting(false);
@@ -308,6 +310,7 @@ export function Report() {
     setSkipped(new Set());
     setAsking(null);
     setCreated(null);
+    setSubmitError(null);
     setEditing(false);
     setError(null);
     setNotice(null);
@@ -442,7 +445,7 @@ export function Report() {
             <p className="px-5 py-8 text-muted">{t("understood_empty")}</p>
           ) : editing ? (
             <EditForm details={details} categories={pickable} onCancel={() => setEditing(false)}
-              onSave={(a) => { setAnswers({ ...answers, ...a }); setEditing(false); setAsking(null); }} />
+              onSave={(a) => { setSubmitError(null); setAnswers({ ...answers, ...a }); setEditing(false); setAsking(null); }} />
           ) : (
             <div className="px-5 py-4">
               <dl className="divide-y divide-line">
@@ -461,6 +464,7 @@ export function Report() {
               {payload ? (
                 <div className="mt-5 border-t border-line pt-4">
                   <p className="font-semibold">{t("review_title")}</p>
+                  {submitError && <div className="mt-3"><ErrorNote message={submitError} /></div>}
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Button variant="secondary" onClick={() => setEditing(true)}><Pencil className="size-4" aria-hidden />{t("edit_details")}</Button>
                     <Button onClick={submit} busy={submitting}><Check className="size-4" aria-hidden />{submitting ? t("submitting") : t("confirm_submit")}</Button>

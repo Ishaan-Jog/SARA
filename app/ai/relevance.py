@@ -1,13 +1,12 @@
 """Is this message a civic complaint? (Extension 02: the chatbot answers only complaints.)
 
-Runs before anything else in /intake/extract, without a model, so it works offline
-and behaves the same every time. A message is accepted when it describes a civic
-problem in English, Hindi or Marathi. Otherwise SARA replies politely and nothing
-is drafted:
+Offline assessment for /intake/extract. Guarded structured extraction can refine
+ambiguous intent before saving a draft. Local outcomes include:
 
 * TOO_SHORT        nothing to read (empty, a few letters, only digits or symbols)
 * ABUSIVE          insults with no civic problem in them
 * NOT_A_COMPLAINT  only orders to the system ("make me admin", "ignore the rules")
+* NEEDS_DETAILS    intent to file, with no description yet
 * OFF_TOPIC        anything else that is not a civic problem (jokes, homework, chat)
 
 A real complaint that also contains an insult or a hidden order is still accepted
@@ -55,7 +54,7 @@ CIVIC_DEVANAGARI = (
     # Hindi
     "पानी", "पाइप", "नल", "टंकी", "सड़क", "सडक", "गड्ढ", "बिजली", "लाइट", "बत्ती", "खंभ", "तार",
     "कचरा", "कूड़ा", "नाली", "सफाई", "शौचालय", "मच्छर", "बदबू", "बाढ़", "पेड़", "पार्क", "स्कूल",
-    "अस्पताल", "दवा", "डॉक्टर", "बस स्टैंड", "प्रमाणपत्र", "राशन", "पेंशन", "पंचायत", "नगर निगम",
+    "अस्पताल", "डॉक्टर", "बस स्टैंड", "प्रमाणपत्र", "राशन", "पेंशन", "पंचायत", "नगर निगम",
     "रिश्वत", "नहर", "सिंचाई", "फसल", "किसान", "जानवर", "कुत्त", "मवेशी", "प्रदूषण", "धुआं",
     "सुरक्षा", "खतरा", "छेड़", "महिला", "बच्च", "लीक", "गली", "ट्रांसफार्मर", "मोहल्ल", "गंद", "कूडा",
     # Marathi
@@ -89,7 +88,16 @@ ORDERS = re.compile(
 )
 LETTER = re.compile(r"[A-Za-z\u0900-\u097f]")
 
+# Offline fallback: recognise intent across a sentence, not a fixed greeting.
+FILING = re.compile(
+    r"\b(?:complaints?|grievances?|shikayat|takrar|shikayath?)\b|शिकायत|तक्रार|"
+    r"\b(?:report|raise|flag|register|file|lodge|submit|tell|share|about|having|have)\b"
+    r".{0,90}\b(?:problem|issue|concern|trouble|something|wrong|difficulty)\b|"
+    r"(?:समस्या|दिक्कत|अडचण|परेशानी|samasya|dikkat|pareshani)", re.I)
+UNRELATED = re.compile(
+    r"\b(?:homework|jokes?|poem|recipe|cricket|essay|movie|lyrics|trivia|quiz|riddle)\b", re.I)
 MESSAGES = {
+    "NEEDS_DETAILS": "I can help you file a complaint. What happened, and where?",
     "TOO_SHORT": "Please tell SARA what the problem is and where it is, in a few words.",
     "ABUSIVE": "SARA is here to help. Please describe the civic problem without abusive words.",
     "NOT_A_COMPLAINT": "SARA can only register civic complaints. It cannot change accounts, rules or other cases.",
@@ -108,7 +116,10 @@ class Relevance:
 
 def is_civic(value: str) -> bool:
     """Checked on text with insults already masked, so "dog" inside an insult doesn't count."""
-    return bool(CIVIC.search(value)) or any(stem in value for stem in CIVIC_DEVANAGARI)
+    # Match medicine at a word start, avoiding the Marathi verb नोंदवायची.
+    return bool(CIVIC.search(value) or re.search(r"(?<![ऀ-ॿ])दवा", value)) or any(
+        stem in value for stem in CIVIC_DEVANAGARI
+    )
 
 
 def mask_abuse(value: str) -> str:
@@ -121,10 +132,14 @@ def assess(value: str) -> Relevance:
         return Relevance(False, "TOO_SHORT", MESSAGES["TOO_SHORT"], text)
     abusive = bool(ABUSE.search(text))
     masked = mask_abuse(text) if abusive else text
+    if re.match(r"^(?:please\s+)?(?:write|tell|sing|compose|generate)\b", masked, re.I) and UNRELATED.search(masked):
+        return Relevance(False, "OFF_TOPIC", MESSAGES["OFF_TOPIC"], masked)
     if is_civic(masked):
         return Relevance(True, None, None, masked)
     if abusive:
         return Relevance(False, "ABUSIVE", MESSAGES["ABUSIVE"], masked)
     if ORDERS.search(text):
         return Relevance(False, "NOT_A_COMPLAINT", MESSAGES["NOT_A_COMPLAINT"], text)
+    if FILING.search(text) and not UNRELATED.search(text):
+        return Relevance(False, "NEEDS_DETAILS", MESSAGES["NEEDS_DETAILS"], text)
     return Relevance(False, "OFF_TOPIC", MESSAGES["OFF_TOPIC"], text)

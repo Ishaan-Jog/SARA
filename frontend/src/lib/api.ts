@@ -214,7 +214,11 @@ export const api = {
   securityEvents: (severity?: string) => request<SecurityEvent[]>(`/security/events${q({ severity, limit: 100 })}`),
 
   // extension 03: department tasks & dependencies
-  tasks: (complaintId: number) => request<ComplaintTask[]>(`/complaints/${complaintId}/tasks`),
+  delegatedCases: () => request<number[]>("/tasks/delegated"),
+  tasks: (complaintId: number) =>
+    request<{ tasks: ComplaintTask[]; can_create: boolean; editable: number[] }>(
+      `/complaints/${complaintId}/tasks?with_permissions=true`
+    ),
   createTask: (
     complaintId: number,
     payload: {
