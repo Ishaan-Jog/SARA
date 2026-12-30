@@ -69,6 +69,8 @@ export function setUnauthorizedHandler(handler: () => void) {
 function messageFrom(status: number, body: unknown): string {
   const detail = (body as { detail?: unknown } | null)?.detail;
   if (typeof detail === "string") return detail;
+  if (detail && typeof detail === "object" && typeof (detail as { message?: unknown }).message === "string")
+    return (detail as { message: string }).message;
   if (Array.isArray(detail)) return "Please check the highlighted fields.";
   if (status === 0) return "Cannot reach SARA. Check that the API is running.";
   if (status >= 500) return "SARA is having trouble right now. Please try again.";

@@ -12,7 +12,9 @@ import type { Category, Complaint, ComplaintCreate, Department, Preview } from "
 import { VoiceRecorder } from "../../components/VoiceRecorder";
 import { Button, ErrorNote, Field, StatusBadge, inputClass, useLoad } from "../../components/ui";
 
-type Msg = { id: number; from: "sara" | "citizen"; text: string; at: Date; lang: Lang };
+/** rejected: a message SARA declined (not a civic complaint); it is shown but never used. */
+type Msg = { id: number; from: "sara" | "citizen"; text: string; at: Date; lang: Lang; rejected?: boolean };
+const REJECT_CODES = ["TOO_SHORT", "ABUSIVE", "NOT_A_COMPLAINT", "OFF_TOPIC"] as const;
 type FieldKey = "category_code" | "locality" | "taluka" | "pincode" | "urgency" | "title" | "description";
 
 /** Values the citizen gave in answer to a direct question. They win over the AI draft. */
@@ -64,7 +66,7 @@ export function Report() {
     void listEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, busy]);
 
-  const citizenText = messages.filter((m) => m.from === "citizen").map((m) => m.text).join("\n");
+  const citizenText = messages.filter((m) => m.from === "citizen" && !m.rejected).map((m) => m.text).join("\n");
   const firstMessage = messages.find((m) => m.from === "citizen")?.text ?? "";
 
   // Merge: the citizen's direct answers override the AI draft; their own words fill the description.
@@ -80,8 +82,8 @@ export function Report() {
       department: category ? departments.find((x) => x.id === category.department_id)?.name ?? null : null,
       title: pick<string>("title", d?.title) ?? category?.name ?? null,
       // The offline draft only has a placeholder ("Reported issue: …"); the citizen's own first message says more.
-      description: pick<string>("description", d?.description && !/^Reported issue:/i.test(d.description) ? d.description : null)
-        ?? (firstMessage ? firstMessage.slice(0, 1000) : d?.description ?? null),
+      description: pick<string>("description", firstMessage ? firstMessage.slice(0, 1000) : null)
+        ?? (d?.description && !/^Reported issue:/i.test(d.description) ? d.description : null),
       locality: pick<string>("locality", d?.location.locality),
       taluka: pick<string>("taluka", d?.location.taluka),
       pincode: pick<string>("pincode", d?.location.pincode),
@@ -101,6 +103,12 @@ export function Report() {
       ? {
           title: details.title.slice(0, 100),
           description: details.description,
+          ai_formatted_description:
+            preview.draft.description &&
+            !/^Reported issue:/i.test(preview.draft.description) &&
+            preview.draft.description.trim() !== details.description.trim()
+              ? preview.draft.description.trim()
+              : null,
           category_code: details.category_code,
           location: { locality: details.locality, taluka: details.taluka, pincode: details.pincode || null },
           urgency: details.urgency,
@@ -109,7 +117,7 @@ export function Report() {
 
   // Everything needed to resume this conversation later, plus the fields a draft checks.
   const snapshot = (): Record<string, unknown> => ({
-    messages: messages.map((m) => ({ from: m.from, text: m.text, lang: m.lang })),
+    messages: messages.filter((m) => !m.rejected).map((m) => ({ from: m.from, text: m.text, lang: m.lang })),
     answers, skipped: [...skipped], asking, preview,
     title: details.title, description: details.description, category_code: details.category_code,
     locality: details.locality, taluka: details.taluka, pincode: details.pincode, urgency: details.urgency,
@@ -145,6 +153,7 @@ export function Report() {
   // Autosave a moment after each change, once the citizen has said something.
   useEffect(() => {
     if (created || queued || submitting || !messages.some((m) => m.from === "citizen")) return;
+    if (created || queued || !messages.some((m) => m.from === "citizen" && !m.rejected)) return;
     const timer = window.setTimeout(async () => {
       const id = draftId ?? newId();
       if (!draftId) setDraftId(id);
@@ -221,7 +230,19 @@ export function Report() {
           : Boolean(d.location[k as "locality" | "taluka"]);
       askNext(ORDER.filter((k) => !has(k)));
     } catch (err) {
-      setError((err as Error).message);
+      // Not a civic complaint: SARA answers politely in the citizen's language and
+      // the message is left out of the report.
+      const code = err instanceof ApiError ? ((err.body as { detail?: { code?: string } } | null)?.detail?.code ?? "") : "";
+      if (err instanceof ApiError && err.status === 422 && (REJECT_CODES as readonly string[]).includes(code)) {
+        setMessages((all) => {
+          const copy = [...all];
+          for (let i = copy.length - 1; i >= 0; i--) if (copy[i].from === "citizen") { copy[i] = { ...copy[i], rejected: true }; break; }
+          return copy;
+        });
+        say("sara", t(`reject_${code.toLowerCase()}` as TKey));
+      } else {
+        setError((err as Error).message);
+      }
     } finally {
       setBusy(false);
     }

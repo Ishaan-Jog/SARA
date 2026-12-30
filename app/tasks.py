@@ -1,4 +1,4 @@
-﻿"""Extension 03: Linked department tasks, dependency gating, and hand-off loop detection."""
+"""Extension 03: Linked department tasks, dependency gating, and hand-off loop detection."""
 
 from datetime import datetime, timezone
 from sqlalchemy import text

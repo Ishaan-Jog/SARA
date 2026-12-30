@@ -67,6 +67,14 @@ function CaseView({ complaint: c, analysis: a, audit, onChange }: { complaint: C
             <h2 className="flex items-center gap-2 font-semibold"><UserIcon className="size-4 text-muted" aria-hidden />Citizen's own words</h2>
             {p?.mask_identity && <p className="mt-2 flex items-center gap-1.5 text-sm text-critical-dark"><Lock className="size-3.5" aria-hidden />Identity protected</p>}
             <p className="mt-3 whitespace-pre-line">{c.description}</p>
+            {c.ai_formatted_description && (
+              <div className="mt-3 rounded-lg border border-blue-200 bg-sky/60 p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-primary">
+                  AI-formatted summary (advisory)
+                </p>
+                <p className="mt-1 whitespace-pre-line text-sm">{c.ai_formatted_description}</p>
+              </div>
+            )}
             <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t border-line pt-3 text-[0.95rem]">
               <dt className="text-muted">Location</dt><dd>{[c.location.locality, c.location.taluka, c.location.pincode].filter(Boolean).join(", ")}</dd>
               <dt className="text-muted">Urgency</dt><dd>{c.urgency} of 5 (citizen)</dd>

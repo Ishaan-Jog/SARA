@@ -1,4 +1,4 @@
-﻿"""Extension 03 tests: department dependencies, auto-unlock, closure guard, and A->B->A loop detection."""
+"""Extension 03 tests: department dependencies, auto-unlock, closure guard, and A->B->A loop detection."""
 
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4

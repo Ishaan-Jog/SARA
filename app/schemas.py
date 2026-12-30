@@ -97,6 +97,7 @@ class ComplaintCreate(ComplaintBase):
         min_length=1,
         max_length=50
     )
+    ai_formatted_description: str | None = Field(default=None, max_length=1000)
 
     # Optional intake signals. They can only make the policy decision MORE
     # conservative (human review), never grant extra permissions.
@@ -121,6 +122,7 @@ class ComplaintResponse(ComplaintBase):
     policy_version: str | None = None
     missing_fields: list[str] = []
     answers: dict = {}
+    ai_formatted_description: str | None = None
 
 
 class StatusUpdate(BaseModel):

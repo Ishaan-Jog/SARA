@@ -19,6 +19,7 @@ from sqlalchemy import select, text
 
 from app import services
 from app.ai.extraction import extract_complaint
+from app.ai.relevance import assess as assess_relevance
 from app.ai.guard import inspect_input, event, CONTACT
 from app.ai.intake import build_preview, load_intake_categories
 from app.ai.urgency import suggest_urgency
@@ -111,8 +112,18 @@ def extract(data: IntakeRequest, user: CurrentUser, db: DatabaseSession):
     authorize(db, user, "intake")
     actor = user.id
     assessment = inspect_input(db, actor, data.text)
+    # Extension 02: answer only civic complaints. Anything else gets a polite reply
+    # and nothing is drafted; insults inside a real complaint are masked.
+    relevance = assess_relevance(data.text)
+    if not relevance.accepted:
+        if relevance.code in {"ABUSIVE", "NOT_A_COMPLAINT"}:
+            event(db, f"{relevance.code}_INPUT", actor=actor, source="CITIZEN_INPUT",
+                  action="intake", decision="BLOCK_ACTION", severity="medium")
+        db.commit()
+        raise HTTPException(status_code=422, detail={"code": relevance.code, "message": relevance.message})
+    text_in = relevance.text
     catalog = {c.code: c for c in db.scalars(select(Category))}
-    draft = local_draft(data.text, catalog)
+    draft = local_draft(text_in, catalog)
     review = assessment.requires_review or any(
         f.code == "INPUT_FORMAT" for f in assessment.findings
     )
@@ -124,7 +135,7 @@ def extract(data: IntakeRequest, user: CurrentUser, db: DatabaseSession):
         try:
             with create_client() as client:
                 generated = extract_complaint(
-                    data.text, client, os.getenv("OPENAI_MODEL", "gpt-6-luna"),
+                    text_in, client, os.getenv("OPENAI_MODEL", "gpt-6-luna"),
                     categories=categories
                 )
                 # A model never receives citizen names, street addresses or a PIN.
@@ -155,7 +166,7 @@ def extract(data: IntakeRequest, user: CurrentUser, db: DatabaseSession):
         SELECT m.default_priority FROM categories c
         JOIN category_policy m ON m.category_id = c.id
         WHERE c.code = :code"""), {"code": draft.category_code}).scalar() if draft.category_code else None
-    draft.urgency, urgency_reasons = suggest_urgency(data.text, default_priority=default_priority, model_hint=draft.urgency)
+    draft.urgency, urgency_reasons = suggest_urgency(text_in, default_priority=default_priority, model_hint=draft.urgency)
     preview = build_preview(draft)
     report_id = uuid4()
     with write_transaction(db):
@@ -168,7 +179,7 @@ def extract(data: IntakeRequest, user: CurrentUser, db: DatabaseSession):
             dict(
                 id=report_id,
                 actor=actor,
-                body=CONTACT.sub("[private]", data.text),
+                body=CONTACT.sub("[private]", text_in),
                 review=review,
             ),
         )

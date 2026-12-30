@@ -1,4 +1,4 @@
-﻿-- Extension 03: Department dependencies and hand-off loops
+-- Extension 03: Department dependencies and hand-off loops
 SET lock_timeout = '5s';
 BEGIN;
 

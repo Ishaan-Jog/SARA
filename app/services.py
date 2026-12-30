@@ -148,10 +148,15 @@ def register_complaint(
         if restricted:
             event(db, "RESTRICTED_REPORT", actor=user.id, action="register",
                   decision="REQUIRE_HUMAN_REVIEW")
+        ai_meta = {}
+        if data.ai_formatted_description and data.ai_formatted_description.strip() != data.description.strip():
+            ai_meta["ai_formatted_description"] = data.ai_formatted_description.strip()
+
         complaint = Complaint(
             restricted=restricted,
             title=data.title,
             description=data.description,
+            ai_metadata=ai_meta,
 
             citizen_id=user.id,
 
