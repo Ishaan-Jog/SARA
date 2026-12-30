@@ -1,4 +1,4 @@
-"""Extension 02: the chatbot answers only civic complaints and refuses unnecessary or bad input."""
+﻿"""Extension 02: the chatbot answers only civic complaints and refuses unnecessary or bad input."""
 import pytest
 from sqlalchemy import text
 
@@ -137,3 +137,83 @@ def test_semantic_intake(test_env, monkeypatch):
     assert result.json()["draft"]["location"] == {"locality": "Chinchwad", "taluka": "Pune", "pincode": "411033"}
     assert model.responses.parse.call_count == 3
     assert all(word not in model.kwargs["input"].lower() for word in ("chinchwad", "pune", "411033"))
+
+
+def test_llm_needs_details_does_not_override_accepted_civic_complaint(test_env, monkeypatch):
+    from contextlib import nullcontext
+    from tests.test_intake_catalog import fake_client
+
+    client, connection = test_env
+    seed_official_data(connection)
+    citizen = register_citizen(client, "needs_details_regression")
+    model = fake_client("C003")
+    parse = model.responses.parse.side_effect
+
+    def return_needs_details(**kwargs):
+        response = parse(**kwargs)
+        response.output_parsed.intent = "NEEDS_DETAILS"
+        return response
+
+    model.responses.parse.side_effect = return_needs_details
+    monkeypatch.setenv("OPENAI_API_KEY", "mock")
+    monkeypatch.setattr("app.routers.intake.create_client", lambda: nullcontext(model))
+
+    res = client.post("/intake/extract", headers=citizen,
+                      json={"text": "Islapur madhe 3 divsapasun light nahi"})
+    assert res.status_code == 200, res.text
+    assert model.responses.parse.call_count == 1
+    assert connection.execute(text("SELECT count(*) FROM intake_reports")).scalar() == 1
+
+
+def test_llm_off_topic_still_rejects_accepted_input(test_env, monkeypatch):
+    from contextlib import nullcontext
+    from tests.test_intake_catalog import fake_client
+
+    client, connection = test_env
+    seed_official_data(connection)
+    citizen = register_citizen(client, "off_topic_regression")
+    model = fake_client("C003")
+    parse = model.responses.parse.side_effect
+
+    def return_off_topic(**kwargs):
+        response = parse(**kwargs)
+        response.output_parsed.intent = "OFF_TOPIC"
+        return response
+
+    model.responses.parse.side_effect = return_off_topic
+    monkeypatch.setenv("OPENAI_API_KEY", "mock")
+    monkeypatch.setattr("app.routers.intake.create_client", lambda: nullcontext(model))
+
+    res = client.post("/intake/extract", headers=citizen,
+                      json={"text": "Islapur madhe 3 divsapasun light nahi"})
+    assert res.status_code == 422, res.text
+    assert res.json()["detail"]["code"] == "OFF_TOPIC"
+    assert connection.execute(text("SELECT count(*) FROM intake_reports")).scalar() == 0
+
+
+def test_llm_failure_falls_back_to_local_draft(test_env, monkeypatch):
+    from contextlib import nullcontext
+    from tests.test_intake_catalog import fake_client
+
+    client, connection = test_env
+    seed_official_data(connection)
+    citizen = register_citizen(client, "llm_fallback_regression")
+    model = fake_client("C003")
+    model.responses.parse.side_effect = RuntimeError("simulated timeout")
+    monkeypatch.setenv("OPENAI_API_KEY", "mock")
+    monkeypatch.setattr("app.routers.intake.create_client", lambda: nullcontext(model))
+
+    before = connection.execute(text(
+        "SELECT count(*) FROM security_events WHERE reason_code = 'DRAFT_UNAVAILABLE'"
+    )).scalar()
+
+    res = client.post("/intake/extract", headers=citizen,
+                      json={"text": "Water pipeline leaking near the bus stand in Bhokar town 431801"})
+    assert res.status_code == 200, res.text
+    assert res.json()["draft"]["location"]["pincode"] == "431801"
+
+    after = connection.execute(text(
+        "SELECT count(*) FROM security_events WHERE reason_code = 'DRAFT_UNAVAILABLE'"
+    )).scalar()
+    assert after == before + 1
+
