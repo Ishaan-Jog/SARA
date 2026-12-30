@@ -1,8 +1,8 @@
 # SARA · Smart Agentic Redressal Architecture
 
-Team THE UNMUTED’s HackFusion 4 prototype handles civic grievances through a FastAPI backend, PostgreSQL with pgvector, a React [frontend](frontend/README.md) for citizens and staff, and a built-in [citizen and security demo](http://127.0.0.1:8000/demo). Citizens review a draft before filing. Staff can review policy decisions, related incidents and SLA alerts. Use synthetic data only.
+Team THE UNMUTED’s HackFusion 4 prototype handles civic grievances through a FastAPI backend, PostgreSQL with pgvector, a React [frontend](https://www.google.com/search?q=frontend%2FREADME.md) for citizens and staff, and a built-in [citizen and security demo](https://www.google.com/search?q=http%3A%2F%2F127.0.0.1%3A8000%2Fdemo). Citizens review a draft before filing. Staff can review policy decisions, related incidents and SLA alerts. Use synthetic data only.
 
-[API docs](http://127.0.0.1:8000/docs) · [Frontend app](frontend/README.md) · [Adversarial input demo](EXTENSION_02.md) · [Field verification](EXTENSION_04.md) · [Frontend integration](FRONTEND_BRIEF.md) · [Agent handoff](CONTEXT.md)
+[API docs](https://www.google.com/search?q=http%3A%2F%2F127.0.0.1%3A8000%2Fdocs) · [Frontend app](https://www.google.com/search?q=frontend%2FREADME.md) · [Live policy](https://www.google.com/search?q=EXTENSION_01.md) · [Adversarial input demo](https://www.google.com/search?q=EXTENSION_02.md) · [Field verification](https://www.google.com/search?q=EXTENSION_04.md) · [Silent citizens](https://www.google.com/search?q=EXTENSION_05.md) · [Recurring hotspots](https://www.google.com/search?q=EXTENSION_06.md) · [Frontend integration](https://www.google.com/search?q=FRONTEND_BRIEF.md) · [Agent handoff](CONTEXT.md)
 
 **Returning developers:** If the database predates the current schema, read section 5 before starting the API. Rebuilding an image does not migrate an existing volume.
 
@@ -10,7 +10,7 @@ Each developer runs the API and PostgreSQL 19 with pgvector 1.0.0 in Docker. Sta
 
 ## 1. Everyone — first local run
 
-Install Git, Python 3.10+ for the setup script and [Docker Desktop](https://docs.docker.com/desktop/) with Linux containers. Start Docker Desktop. Run commands from the repository root in PowerShell. On macOS/Linux use python3 if needed.
+Install Git, Python 3.10+ for the setup script and [Docker Desktop](https://www.google.com/search?q=https%3A%2F%2Fdocs.docker.com%2Fdesktop%2F) with Linux containers. Start Docker Desktop. Run commands from the repository root in PowerShell. On macOS/Linux use python3 if needed.
 
 1. Once the setup files are pushed, clone the repository. Skip this if you already have the checkout.
 
@@ -35,9 +35,9 @@ docker compose --env-file .env.docker ps
 docker compose --env-file .env.docker run --rm tests
 ~~~
 
-Open [health](http://127.0.0.1:8000/health) and [Swagger UI](http://127.0.0.1:8000/docs). Expect running and connected. For a port conflict, change API_PORT or LOCAL_DB_PORT in .env.docker and repeat the start command. Leave the internal database port at 5432.
+Open [health](https://www.google.com/search?q=http%3A%2F%2F127.0.0.1%3A8000%2Fhealth) and [Swagger UI](https://www.google.com/search?q=http%3A%2F%2F127.0.0.1%3A8000%2Fdocs). Expect running and connected. For a port conflict, change API_PORT or LOCAL_DB_PORT in .env.docker and repeat the start command. Leave the internal database port at 5432.
 
-5. For the official catalog and policy demo, load the bundled mock history once per empty development database. This imports 800 example grievances into the demo tables. It does not generate paid embeddings. Skip if already loaded.
+5. For the official catalog and policy demo, load the bundled mock history once per empty development database. This imports 800 example grievances into the demo tables and does not generate paid embeddings. It raises `ValueError: demo_departments already contains data` if run again—skip it when already loaded and go straight to `catalog_sync`.
 
 ~~~powershell
 docker compose --env-file .env.docker exec api python -m app.ai.history_ingest
@@ -55,21 +55,21 @@ Check `GET /categories` for C003 (pipeline leakage) and C017 (women’s safety).
 
 ~~~powershell
 docker compose --env-file .env.docker exec api python -m app.create_staff team_admin admin
-docker compose --env-file .env.docker exec api python -m app.create_staff water_officer officer --department "Water Supply"
+docker compose --env-file .env.docker exec api python -m app.create_staff water_officer officer --department "Water Supply Department"
 ~~~
 
 For pgAdmin or PyCharm, connect to 127.0.0.1 on port 55432 with database sara, user sara_app and LOCAL_PASSWORD from .env.docker. Your existing native PostgreSQL server on port 5432 is separate. Docker ports bind to loopback. Do not forward them on your router.
 
 ### Try the complaint workflow
 
-1. Register a synthetic citizen at `POST /auth/register` in Swagger. Sign in at [the demo](http://127.0.0.1:8000/demo).
-2. Enter “A water pipeline is leaking near the bus stand in Bhokar town.” Preview, complete missing fields, and confirm. The offline path works without a model key. See [Extension 02](EXTENSION_02.md) for the administrator-access challenge.
+1. Register a synthetic citizen at `POST /auth/register` in Swagger. Sign in at [the demo](https://www.google.com/search?q=http%3A%2F%2F127.0.0.1%3A8000%2Fdemo).
+2. Enter “A water pipeline is leaking near the bus stand in Bhokar town.” Preview, complete missing fields, and confirm. The offline path works without a model key. See [Extension 02](https://www.google.com/search?q=EXTENSION_02.md) for the administrator-access challenge.
 3. Confirmation queues work in PostgreSQL. Start the worker in section 5 or authenticate as an admin and call `POST /agent-runs/process` once. Check `GET /agent-runs` and `GET /complaints/{id}/analysis`. Live processing requires a configured OpenAI key.
 4. Staff update the status through In Progress and Resolved. The owning citizen can accept the result via `POST /complaints/{id}/confirm-resolution` or dispute it via `POST /complaints/{id}/reopen`.
 
 ## 2. Team lead — provision one live development database
 
-1. Choose a managed PostgreSQL 19 provider such as [Neon](https://neon.com/docs/postgresql/postgres-version-support). Create a development project and an **empty** database named sara. Choose a direct endpoint with a publicly trusted TLS certificate. Restrict access to team IPs where supported. Keep the owner password private.
+1. Choose a managed PostgreSQL 19 provider such as [Neon](https://www.google.com/search?q=https%3A%2F%2Fneon.com%2Fdocs%2Fpostgresql%2Fpostgres-version-support). Create a development project and an **empty** database named sara. Choose a direct endpoint with a publicly trusted TLS certificate. Restrict access to team IPs where supported. Keep the owner password private.
 2. In the provider SQL editor, check extension availability with the query below. Use a provider with vector support, ideally version 1.0.0 for parity. The setup script installs it. Confirm the setup account can create roles and extensions.
 
 ~~~sql
@@ -124,7 +124,7 @@ docker compose --env-file .env.docker --env-file .env.shared -f compose.yaml -f 
 docker compose --env-file .env.docker exec api python -c "from app.database import engine; print(engine.url.host, engine.url.database)"
 ~~~
 
-Check the printed host and [health](http://127.0.0.1:8000/health). Register a synthetic citizen through Swagger UI and ask a teammate to confirm the same username appears in the shared database. Their API should use the same host and database. Changes are live. Local and hosted databases never sync automatically.
+Check the printed host and [health](https://www.google.com/search?q=http%3A%2F%2F127.0.0.1%3A8000%2Fhealth). Register a synthetic citizen through Swagger UI and ask a teammate to confirm the same username appears in the shared database. Their API should use the same host and database. Changes are live. Local and hosted databases never sync automatically.
 
 4. Run tests with the local command below, even while the API uses the shared database. To switch back, rerun the local start command from section 1. Use the full shared start command each time you rebuild in shared mode.
 
@@ -149,7 +149,7 @@ The baseline mirrors the original SARA development schema and its four-category 
 
 ### Existing Docker databases
 
-Fresh volumes run [init.sql](docker/init.sql) for both databases. Existing installations need [008 policy catalog](sql/008_policy_catalog.sql), [009 SLA intelligence](sql/009_sla_intelligence.sql), [010 orchestration](sql/010_orchestration.sql) and [Extension 02 security](docker/security.sql). Check applied objects first. A missing `departments.external_department_id` indicates an older catalog schema.
+Fresh volumes run [init.sql](https://www.google.com/search?q=docker%2Finit.sql) for both databases. Existing installations need [008 policy catalog](https://www.google.com/search?q=sql%2F008_policy_catalog.sql), [009 SLA intelligence](https://www.google.com/search?q=sql%2F009_sla_intelligence.sql), [010 orchestration](https://www.google.com/search?q=sql%2F010_orchestration.sql), [Extension 02 security](https://www.google.com/search?q=docker%2Fsecurity.sql), [011 live policy](https://www.google.com/search?q=sql%2F011_live_policy_schema.sql), [012 field evidence](https://www.google.com/search?q=sql%2F012_field_evidence.sql), [012 drafts and follow-ups](https://www.google.com/search?q=sql%2F012_drafts_and_followups.sql), [012 department tasks](https://www.google.com/search?q=sql%2F012_department_tasks.sql), [013 hotspot inspections](https://www.google.com/search?q=sql%2F013_hotspot_inspections.sql), [013 reopen escalation](https://www.google.com/search?q=sql%2F013_reopen_escalation.sql) and [014 active policy flags](https://www.google.com/search?q=sql%2F014_active_policy_flags.sql) (all applied in order by `docker/migrate.sh`). Check applied objects first. A missing `departments.external_department_id` indicates an older catalog schema.
 
 Back up existing data. For a local development volume using the default grants, run the following from the repository root. **Skip the migration script on a hardened installation** until you review its permissions as described in section 2. It can restore broad privileges. The security migration alone does not revoke those grants.
 
@@ -198,7 +198,7 @@ The background worker sends traces after each pass, so traces from a short one-p
 
 ## 7. Frontend
 
-The browser app lives in [frontend/](frontend/README.md): a citizen portal (chat intake with voice, review and confirm, My complaints, resolve or dispute, in English, हिंदी and मराठी) and an officer workspace (grievances, case analysis, human review, SLA intelligence, duplicate incidents, agent runs with Langfuse links, notifications and security events). Start the API first, then:
+The browser app lives in [frontend/](https://www.google.com/search?q=frontend%2FREADME.md): a citizen portal (chat intake with voice, review and confirm, My complaints, resolve or dispute, in English, हिंदी and मराठी) and an officer workspace (grievances, case analysis, human review, SLA intelligence, duplicate incidents, agent runs with Langfuse links, notifications and security events). Start the API first, then:
 
 ~~~powershell
 cd frontend
@@ -208,19 +208,23 @@ npm run dev
 
 Or, without Node: `docker compose --env-file .env.docker --profile web up -d web`. Open http://localhost:5173. Staff accounts come from `python -m app.create_staff`; citizens register in the app. Voice works both ways: the mic sends the chosen language as a hint, and a Listen button reads SARA's messages aloud (device voice first, then `POST /intake/speak`, which needs OPENAI_API_KEY).
 
-The built-in `/demo` page still supports citizen preview and confirmation plus admin security events. The frontend follows [FRONTEND_BRIEF.md](FRONTEND_BRIEF.md). It lists the real endpoints, roles, response shapes and what not to build. The API accepts browser calls from the Vite dev server (`http://localhost:5173`). Set FRONTEND_ORIGINS in .env.docker for any other address. Voice input uses `POST /intake/transcribe` with multipart field `audio` (up to 10 MiB). It requires `OPENAI_API_KEY` and uses `OPENAI_TRANSCRIBE_MODEL`. Let the citizen edit the returned text before `POST /intake/extract`. Submit `report_id`, `confirmed: true` and the completed `payload` to `POST /intake/confirm`. Reuse the report ID for retries.
+The built-in `/demo` page still supports citizen preview and confirmation plus admin security events. The frontend follows [FRONTEND\_BRIEF.md](https://www.google.com/search?q=FRONTEND_BRIEF.md). It lists the real endpoints, roles, response shapes and what not to build. The API accepts browser calls from the Vite dev server (`http://localhost:5173`). Set FRONTEND_ORIGINS in .env.docker for any other address. Voice input uses `POST /intake/transcribe` with multipart field `audio` (up to 10 MiB). It requires `OPENAI_API_KEY` and uses `OPENAI_TRANSCRIBE_MODEL`. Let the citizen edit the returned text before `POST /intake/extract`. Submit `report_id`, `confirmed: true` and the completed `payload` to `POST /intake/confirm`. Reuse the report ID for retries.
 
 ## 8. Field verification (Extension 04)
 
-Officers add before and after photos in the case view (step 6, **Repair evidence**) and press **Check the evidence**. SARA lists what matched, what looks suspicious and what is uncertain; doubtful evidence goes to an admin in **Evidence review**, and the case cannot be marked resolved until a person decides. Details, checks and a demo script: [EXTENSION_04.md](EXTENSION_04.md). Existing databases need `docker compose --env-file .env.docker exec db sh /bootstrap/migrate.sh` once (applies 011 and 012).
+Officers add before and after photos in the case view (step 6, **Repair evidence**) and press **Check the evidence**. SARA lists what matched, what looks suspicious and what is uncertain; doubtful evidence goes to an admin in **Evidence review**, and the case cannot be marked resolved until a person decides. Details, checks and a demo script: [EXTENSION\_04.md](https://www.google.com/search?q=EXTENSION_04.md). Existing databases need `docker compose --env-file .env.docker exec db sh /bootstrap/migrate.sh` once (applies 011–014 to both `sara` and `sara_test`).
 
 ## 8a. Live policy, drafts and silent citizens (Extensions 01 and 05)
 
-Admins apply policy updates from **Live policy** (four CSV files, checked before anything changes); open cases keep their ID, get the new department and deadline counted from submission, and citizens are asked only the new questions. Sample V2–V4 bundles: `python scripts/make_policy_samples.py policy_samples`. Citizens' chats are saved as drafts they can resume; a report confirmed offline waits on the device and is sent once when the connection returns. Staff ask citizens questions from the case view; **Silent citizens** sends reminders on a simulated clock and flags people who never reply, without ever closing their case. Details and demo scripts: [EXTENSION_01.md](EXTENSION_01.md), [EXTENSION_05.md](EXTENSION_05.md).
+Admins apply policy updates from **Live policy** (four CSV files, checked before anything changes); open cases keep their ID, get the new department and deadline counted from submission, and citizens are asked only the new questions. Sample V2–V4 bundles: `python scripts/make_policy_samples.py policy_samples`. Citizens' chats are saved as drafts they can resume; a report confirmed offline waits on the device and is sent once when the connection returns. Staff ask citizens questions from the case view; **Silent citizens** sends reminders on a simulated clock and flags people who never reply, without ever closing their case. Details and demo scripts: [EXTENSION\_01.md](https://www.google.com/search?q=EXTENSION_01.md), [EXTENSION\_05.md](https://www.google.com/search?q=EXTENSION_05.md).
 
 ## 8b. Recurring hotspots (Extension 06)
 
-Staff open **Recurring hotspots** to see places where a problem came back after it was repaired, kept apart from several reports of one incident. Each pattern cites its cases and dates, suggests a possible cause and lists what could make it wrong. An admin turns patterns into inspection proposals (**Propose inspections**), and the responsible department approves or rejects them. Existing databases need `migrate.sh` once (applies 013). Demo data: `docker compose --env-file .env.docker exec api python scripts/hotspot_demo.py`. Details and the demo script: [EXTENSION_06.md](EXTENSION_06.md).
+Staff open **Recurring hotspots** to see places where a problem came back after it was repaired, kept apart from several reports of one incident. Each pattern cites its cases and dates, suggests a possible cause and lists what could make it wrong. An admin turns patterns into inspection proposals (**Propose inspections**), and the responsible department approves or rejects them. Existing databases need `migrate.sh` once (applies 013). Demo data: `docker compose --env-file .env.docker exec api python scripts/hotspot_demo.py`. Details and the demo script: [EXTENSION\_06.md](https://www.google.com/search?q=EXTENSION_06.md).
+
+## 8c. Department tasks, hand-off loops and escalations (Extensions 03 and 07)
+
+Officers and admins split multi-department complaints into linked tasks with dependencies (`blocked_by_task_ids`, `can_start_now`) in the case view (**Tasks** panel). Sending an unchanged task back in an `A → B → A` loop stops further transfers, marks it `escalated` and alerts an escalation owner; required tasks block marking a grievance Resolved or Closed. Citizen disputes and missed SLA deadlines escalate one tier at a time (**duty officer → supervisor → senior officer → human intervention**), keeping original age, evidence and prior deadlines under one complaint ID. The case-view escalation panel includes a simulated clock for demos.
 
 ## 9. Seeing your changes
 
@@ -231,7 +235,7 @@ docker compose --env-file .env.docker up -d --build --wait
 docker compose --env-file .env.docker exec db sh /bootstrap/migrate.sh
 ~~~
 
-To skip rebuilding while you develop, run the API from your folder with automatic reload: `docker compose --env-file .env.docker -f compose.yaml -f compose.dev.yaml up -d --wait`. The frontend dev server (`npm run dev`) reloads by itself; after pulling, also run `npm install` in `frontend/` in case dependencies changed. If a page still looks old, sign out and back in (Ctrl + Shift + R refreshes without cache).
+To skip rebuilding while you develop, run the API from your folder with automatic reload: `docker compose --env-file .env.docker -f compose.yaml -f compose.dev.yaml up -d --wait`. The frontend dev server (`npm run dev`) reloads by itself but skips TypeScript checking; after pulling, run `npm install` and `npm run build` (or `npx tsc --noEmit`) in `frontend/`. If a page still looks old, sign out and back in (Ctrl + Shift + R refreshes without cache).
 
 After `catalog_sync`, the practice categories (water_leakage, pothole, …) belong to the official departments, so create officers for the official names shown by `select id, name from departments`, e.g. "Water Supply Department".
 
