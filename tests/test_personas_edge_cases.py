@@ -319,12 +319,13 @@ def test_pincode_is_optional(test_env):
 
 def test_ramesh_skips_the_pin_and_can_still_submit_his_draft(test_env):
     """Found in the browser run: the chat offers "I don't know the PIN code", but the
-    draft submit refused with "Missing fields: pincode"."""
+    draft submit refused with "Missing fields: pincode". A recorded skip now counts."""
     client, connection = test_env
     citizen = register_citizen(client, "ramesh_no_pin")
     draft = client.post("/drafts", headers=citizen, json={"payload": {
         "title": "Water supply", "description": "थारा गावात पाणी नाही", "category_code": "water_leakage",
-        "locality": "Thara", "taluka": "Bhokar", "pincode": None, "urgency": 5}})
+        "locality": "Thara", "taluka": "Bhokar", "pincode": None, "urgency": 5,
+        "skipped": ["pincode"]}})  # the chat records the skip (Ishaan's rule, PR #30)
     assert draft.status_code in (200, 201) and draft.json()["missing_fields"] == []
     sent = client.post(f"/drafts/{draft.json()['id']}/submit", headers=citizen)
     assert sent.status_code in (200, 201), sent.text

@@ -14,8 +14,7 @@ from app.models import Complaint, User
 from app.orchestration import actions
 from app.schemas import ComplaintCreate
 
-# The PIN is optional: the chat lets a citizen say "I don't know the PIN code".
-BASELINE_REQUIRED_FIELDS = ("title", "description", "category_code", "locality", "taluka")
+BASELINE_REQUIRED_FIELDS = ("title", "description", "category_code", "locality", "taluka", "pincode")
 DEFAULT_REMINDER_INTERVAL_HOURS = 24
 MAX_REMINDERS = 2
 
