@@ -2,17 +2,17 @@
 
 **Retest passed.** All four reported parsing defects and the task authorization finding have regression coverage. See the remaining manual trials below.
 
-[Acceptance checklist](CASES.md) · [HTTP execution matrix](ROUTES.md)
+[Detailed test log](SARA_QA_Log.csv) · [Extended test procedures](EXTENDED.md) · [Acceptance checklist](CASES.md) · [HTTP execution matrix](ROUTES.md)
 
 ## Observed results
 
 | Run | Passed | Failed | Evidence and boundary |
 |---|---:|---:|---|
 | Docker pytest | 356 | 0 | Includes 61 added cases. All 73 OpenAPI method/path pairs returned a 2xx at least once. 69 also produced at least one 4xx or 5xx. This measures requests, not statement or branch coverage. |
-| Chrome against simulated responses | 35 | 0 | 19 page mounts with unavailable secondary data, 6 redirects, Marathi and Hindi at 360 px, login recovery, expiry, event filtering, delegated task completion and 4 report scenarios. Assertions check content and page exceptions, not visual fidelity. |
-| Chrome through FastAPI TestClient and PostgreSQL | 1 | 0 | Synthetic registration and login, one known PIN and one skipped PIN, database linkage, urgency, unchanged citizen role, IDs in success UI and both tracking pages. |
+| Chrome against simulated responses | 41 | 0 | 19 page mounts with unavailable secondary data, 6 redirects, Marathi and Hindi at 360 px, login recovery, expiry, event filtering, delegated task completion 4 report scenarios, five simulated audio paths and a keyboard/reduced-motion test. Included 22 axe scans. Assertions check content and page exceptions, not visual fidelity. |
+| Chrome through FastAPI TestClient and PostgreSQL | 1 | 0 | Synthetic registration and login, two English reports including skipped PIN, Hindi and Marathi with Devanagari PINs, database linkage, urgency, unchanged citizen role, IDs in success UI and both tracking pages. |
 | Node logic | 27 | 0 | Location, urgency, dates, deadline and display helpers. See defects below. |
-| Total | 419 | 0 | 419 tests in final runs, including overlapping checks at different layers. |
+| Total | 425 | 0 | 425 tests in final runs, including overlapping checks at different layers. |
 | TypeScript and Vite | Pass | | Production build completed. |
 
 Local Windows checkout with pending chat and submission changes, Node 24.22.1, installed Chrome, Playwright Core, Docker Python 3.13 and PostgreSQL with pgvector on sara_test. No shared database, paid model calls or real outbound work orders were needed. The integrated test transports JSON through a subprocess, so it exercises actual React, FastAPI dependencies and SQL with a rolled-back fixture. It bypasses deployed HTTP, CORS, TLS and proxy behavior. CORS has separate API tests.
@@ -45,14 +45,14 @@ Officers need clearance to read protected work. Only admins change protected wor
 
 | Checklist | Primary automation and remaining checks |
 |---|---|
-| B01–03 | test_api, test_qa_contracts, test_backend_core, test_extension02. Disposable database outage and staff CLI remain manual. |
-| B04–07 | test_ai, test_chat_relevance, test_extraction, test_intake_catalog, test_routing_urgency, test_tools, test_frontend_ready, test_extension02. AI and audio clients simulated. |
-| B08–12 | test_case_memory, test_embeddings, test_vector_store, test_duplicate_scoring, test_sla_scoring, test_qa_contracts, test_backend_core. Large reindex and interrupted jobs pending. |
-| B13–16 | test_policy, test_extension01, test_extension02, test_observability, test_backend_core, test_qa_operations. Worker tested via process_batch, admin HTTP process tested with empty queue. Live telemetry and concurrent leases pending. |
-| B17–22 | test_extension03, test_task_permissions, test_evidence, test_drafts, test_extension05, test_hotspots, test_extension07, test_qa_operations and integration.test.mjs. Parallel races and hardware capture pending. |
-| B23–25 | Existing Docker test volume and production frontend build exercised. Fresh setup, migration replay, CLI, failover and load trials remain planned. |
-| F01–06 | browser.test.mjs, integration.test.mjs, logic.test.mjs. Full submission for English, simulated locale and offline tests. Real microphone, storage limits, assistive technology and complete localized journeys pending. |
-| F07–12 | Chrome staff route smoke tests, role redirects, populated severity filter, delegated officer workflow and HTTP suite. Detailed populated staff workflows, cross-browser layout, keyboard and contrast review pending. |
+| B01–03 | test_api, test_qa_contracts, test_backend_core, test_extension02. QA connection outage and staff CLI verified. |
+| B04–07 | test_ai, test_chat_relevance, test_extraction, test_intake_catalog, test_routing_urgency, test_tools, test_frontend_ready, test_extension02. Regression mocks plus separate live smoke tests in EXTENDED.md. |
+| B08–12 | test_case_memory, test_embeddings, test_vector_store, test_duplicate_scoring, test_sla_scoring, test_qa_contracts, test_backend_core. Offline index recovery passed. Large production-scale reindex untested. |
+| B13–16 | test_policy, test_extension01, test_extension02, test_observability, test_backend_core, test_qa_operations. Worker tested via process_batch, admin HTTP process tested with empty queue. Live trace arrival and ten simultaneous worker claims verified. |
+| B17–22 | test_extension03, test_task_permissions, test_evidence, test_drafts, test_extension05, test_hotspots, test_extension07, test_qa_operations and integration.test.mjs. Concurrent task conflict and microphone capture checked separately. |
+| B23–25 | Fresh setup, migration replay, CLI samples, connection failure and bounded load checks passed. No sustained load or infrastructure failover. |
+| F01–06 | browser.test.mjs, integration.test.mjs, logic.test.mjs. English, Hindi and Marathi submissions verified. Local microphone checked separately. Storage exhaustion and manual screen-reader trials remain open. |
+| F07–12 | Chrome staff route smoke tests, role redirects, populated severity filter, delegated officer workflow and HTTP suite. Chrome and Edge plus automated contrast and keyboard checks passed for selected states. Detailed populated staff workflows remain partial. |
 
 ## Reproduction
 
@@ -68,4 +68,4 @@ npm.cmd --prefix frontend run test:integration
 
 The pytest plugin prints QA_ROUTES with template names and status codes only. Do not run the two Docker suites concurrently. The bridge refuses a different database target or a configured OpenAI key. Browser tests rebuild the production bundle and use isolated contexts. The browser run initially timed out on staff security at 4.5 seconds. A 30-second navigation ceiling and a separate 10-second element timeout allowed a clean rerun. The first admin dashboard test lost its worker writes at fixture savepoint teardown. The worker now runs outside that HTTP savepoint in the same test transaction. Neither adjustment establishes production performance.
 
-**Remaining work** includes concurrent handoffs, operational load, external providers, device accessibility and fresh migration replay. See CASES.md for the complete acceptance checklist.
+**Additional runs** include a second 41-case pass on Edge, 12 live checks including private trace readback, a separate physical capture, and database load and operations scenarios. These are outside the 425 baseline count. See EXTENDED.md for test limits and remaining manual trials.

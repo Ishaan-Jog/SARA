@@ -115,8 +115,9 @@ BEGIN
                             ELSE ARRAY['sara_app', 'sara_developer'] END
     LOOP
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
-            EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', r);
-            EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', r);
+            EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.agent_runs, public.case_recommendations, public.notification_outbox, public.webhook_outbox TO %I', r);
+            EXECUTE format('GRANT SELECT, INSERT ON public.ai_audit_events TO %I', r);
+            EXECUTE format('GRANT USAGE, SELECT ON SEQUENCE public.agent_runs_id_seq, public.ai_audit_events_id_seq, public.case_recommendations_id_seq, public.notification_outbox_id_seq, public.webhook_outbox_id_seq TO %I', r);
         END IF;
     END LOOP;
 END $$;

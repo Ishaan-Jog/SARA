@@ -53,23 +53,29 @@ test("Chrome → FastAPI → PostgreSQL, known and skipped PIN", {timeout:120000
   await page.locator("#username").fill("qa_browser");
   await page.locator("#password").fill("synthetic-test-only");
   await click("Create account");
-  for(const [index,pin] of ["411033",null].entries()){
+  const reports = [
+    ["en","411033","Water pipeline leaking in Chinchwad, Pune, 411033.","Send","Moderate","Confirm and submit","Your grievance has been registered.","Track this complaint"],
+    ["en",null,"Water pipeline leaking near the bus stand in Bhokar town.","Send","Moderate","Confirm and submit","Your grievance has been registered.","Track this complaint"],
+    ["hi","411033","पानी की पाइपलाइन फट गई है, चिंचवड, पुणे, ४११०३३","भेजें","मध्यम","पुष्टि करें और भेजें","आपकी शिकायत दर्ज हो गई है।","यह शिकायत देखें"],
+    ["mr","411033","पाण्याची पाईपलाईन फुटली आहे, चिंचवड, पुणे, ४११ ०३३","पाठवा","मध्यम","खात्री करा आणि पाठवा","तुमची तक्रार नोंदवली गेली आहे.","ही तक्रार पहा"]
+  ];
+  for(const [index,[lang,pin,message,send,level,confirm,success,track]] of reports.entries()){
+    await page.evaluate(lang=>localStorage.setItem("sara.lang",lang),lang);
     if(index) await page.goto(base+"/report");
-    const message = pin ? "Water pipeline leaking in Chinchwad, Pune, 411033." :
-      "Water pipeline leaking near the bus stand in Bhokar town.";
     await page.locator("#chat-input").fill(message);
-    await click("Send");
+    assert.equal(await page.locator("html").getAttribute("lang"),lang);
+    await click(send);
     if(!pin) await click("I don't know the PIN code");
-    await click("3. Moderate");
+    await click("3. "+level);
     assert.equal((await call({check:true})).length,index);
-    await click("Confirm and submit");
-    await page.getByText("Your grievance has been registered.").waitFor();
+    await click(confirm);
+    await page.getByText(success).waitFor();
     const rows=await call({check:true});
     assert.equal(rows.length,index+1);
     const row=rows[index];
     assert.deepEqual(row,{id:row.id,pincode:pin,urgency:3,role:"citizen",status:"submitted"});
     await page.getByText("#"+row.id,{exact:true}).waitFor();
-    await page.getByRole("link",{name:"Track this complaint"}).click();
+    await page.getByRole("link",{name:track}).click();
     await page.waitForURL(base+"/my/"+row.id);
     await page.locator("main h1").waitFor();
     await page.waitForLoadState("networkidle");

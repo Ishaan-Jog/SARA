@@ -26,13 +26,21 @@ CREATE INDEX IF NOT EXISTS security_events_recent ON public.security_events (cre
 
 -- Apply after baseline grants. Local application and test roles exist on both DBs.
 DO $$
-DECLARE grantee text;
+DECLARE grantee text; protected_table text;
 BEGIN
     FOR grantee IN SELECT rolname FROM pg_roles WHERE
         (rolname = 'sara_app' AND current_database() = 'sara') OR
         (rolname = 'sara_tester' AND current_database() = 'sara_test') OR
         rolname = 'sara_developer'
     LOOP
+        -- Repair grants from earlier broad migration replays without touching rows.
+        FOREACH protected_table IN ARRAY ARRAY['audit_logs','security_events','ai_audit_events',
+            'intake_reports','policy_version_log','complaint_policy_history','task_transfers']
+        LOOP
+            IF to_regclass('public.' || protected_table) IS NOT NULL THEN
+                EXECUTE format('REVOKE UPDATE, DELETE, TRUNCATE ON public.%I FROM %I', protected_table, grantee);
+            END IF;
+        END LOOP;
         EXECUTE format('GRANT SELECT, INSERT ON public.security_events, public.intake_reports TO %I', grantee);
         EXECUTE format('GRANT UPDATE (complaint_id) ON public.intake_reports TO %I', grantee);
         EXECUTE format('GRANT USAGE ON SEQUENCE public.security_events_id_seq TO %I', grantee);

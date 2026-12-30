@@ -215,18 +215,20 @@ def submit_draft(
     if draft["status"] == "discarded":
         raise ValueError("Cannot submit a discarded draft")
 
+    # Two devices can retry one submission key under different draft IDs.
+    # Serialize that citizen/key pair for the remainder of this transaction.
+    db.execute(text("SELECT pg_advisory_xact_lock(:actor, hashtext(:key))"),
+               {"actor": user.id, "key": str(key)})
     existing = find_by_submission_id(db, user.id, key)
     if existing is not None:
-        db.execute(
-            text(
-                """
-                UPDATE complaint_drafts
-                SET status = 'submitted', complaint_id = :cid, updated_at = CURRENT_TIMESTAMP
-                WHERE id = :id
-                """
-            ),
-            {"id": str(draft_id), "cid": existing.id},
-        )
+        # A complaint has one canonical draft. A retry from a second tab must
+        # not link it twice, discard edits or acknowledge different content.
+        original = db.scalar(text("""
+            SELECT payload FROM complaint_drafts
+            WHERE complaint_id=:cid AND citizen_id=:actor
+        """), {"cid": existing.id, "actor": user.id})
+        if original != draft["payload"]:
+            raise services.ServiceError(409, "This submission key was used for another report.")
         return existing, False
 
     payload = draft["payload"] or {}
@@ -243,7 +245,7 @@ def submit_draft(
             report_id = uuid.UUID(str(payload["report_id"]))
         except ValueError:
             raise ValueError("Draft has an invalid report_id")
-    created = services.register_complaint(db, data, user, report_id=report_id)
+    created = services.register_in_transaction(db, data, user, report_id=report_id)
     complaint = db.get(Complaint, created.id)               # callers need the database record
     link_submission_id(db, complaint.id, key)
     db.execute(

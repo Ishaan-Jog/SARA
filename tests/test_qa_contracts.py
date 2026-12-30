@@ -84,6 +84,12 @@ def test_draft_failure_correction_and_replay(test_env):
     assert first.status_code == 201
     repeat = client.post(url+"/submit", headers=owner)
     assert repeat.status_code == 200 and repeat.json()["id"] == first.json()["id"]
+    for urgency, expected in ((5, 200), (4, 409)):
+        other = client.post("/drafts", headers=owner, json={"payload": {**FLAT,"urgency":urgency}})
+        result = client.post("/drafts/"+other.json()["id"]+"/submit", headers=headers)
+        assert result.status_code == expected
+        if expected == 200:
+            assert result.json()["id"] == first.json()["id"]
     assert db.scalar(text("select count(*) from complaints")) == 1
 
 
