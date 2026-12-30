@@ -12,8 +12,10 @@ import type { Category, Complaint, ComplaintCreate, Department, Preview } from "
 import { VoiceRecorder } from "../../components/VoiceRecorder";
 import { Button, ErrorNote, Field, StatusBadge, inputClass, useLoad } from "../../components/ui";
 
-/** rejected: a message SARA declined (not a civic complaint); it is shown but never used. */
-type Msg = { id: number; from: "sara" | "citizen"; text: string; at: Date; lang: Lang; rejected?: boolean };
+/** rejected: a message SARA declined (not a civic complaint); it is shown but never used.
+ *  answer: the citizen's reply to one of SARA's questions ("Which taluka?"); it fills that
+ *  field and is kept out of the complaint text. */
+type Msg = { id: number; from: "sara" | "citizen"; text: string; at: Date; lang: Lang; rejected?: boolean; answer?: boolean };
 const REJECT_CODES = ["TOO_SHORT", "ABUSIVE", "NOT_A_COMPLAINT", "OFF_TOPIC"] as const;
 type FieldKey = "category_code" | "locality" | "taluka" | "pincode" | "urgency" | "title" | "description";
 
@@ -58,16 +60,16 @@ export function Report() {
     return (official.length ? official : categories).slice().sort((a, b) => a.name.localeCompare(b.name));
   }, [categories]);
 
-  const say = (from: Msg["from"], text: string) =>
-    setMessages((m) => [...m, { id: nextId.current++, from, text, at: new Date(), lang }]);
+  const say = (from: Msg["from"], text: string, answer = false) =>
+    setMessages((m) => [...m, { id: nextId.current++, from, text, at: new Date(), lang, ...(answer ? { answer } : {}) }]);
 
   useEffect(() => {
     // Newer browsers return a Promise from scrollIntoView; an effect must return nothing.
     void listEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, busy]);
 
-  const citizenText = messages.filter((m) => m.from === "citizen" && !m.rejected).map((m) => m.text).join("\n");
-  const firstMessage = messages.find((m) => m.from === "citizen")?.text ?? "";
+  // The complaint in the citizen's own words: what they wrote, not their answers to SARA's questions.
+  const citizenText = messages.filter((m) => m.from === "citizen" && !m.rejected && !m.answer).map((m) => m.text).join("\n");
 
   // Merge: the citizen's direct answers override the AI draft; their own words fill the description.
   const details = useMemo(() => {
@@ -81,9 +83,8 @@ export function Report() {
       category,
       department: category ? departments.find((x) => x.id === category.department_id)?.name ?? null : null,
       title: pick<string>("title", d?.title) ?? category?.name ?? null,
-      // The offline draft only has a placeholder ("Reported issue: …"); the citizen's own first message says more.
-      description: pick<string>("description", d?.description && !/^Reported issue:/i.test(d.description) ? d.description : null)
-        ?? (firstMessage ? firstMessage.slice(0, 1000) : d?.description ?? null),
+      // The server returns the citizen's own words (contacts hidden, orders to the system left out).
+      description: pick<string>("description", d?.description) ?? (citizenText ? citizenText.slice(0, 1000) : null),
       locality: pick<string>("locality", d?.location.locality),
       taluka: pick<string>("taluka", d?.location.taluka),
       pincode: pick<string>("pincode", d?.location.pincode),
@@ -111,7 +112,7 @@ export function Report() {
 
   // Everything needed to resume this conversation later, plus the fields a draft checks.
   const snapshot = (): Record<string, unknown> => ({
-    messages: messages.filter((m) => !m.rejected).map((m) => ({ from: m.from, text: m.text, lang: m.lang })),
+    messages: messages.filter((m) => !m.rejected).map((m) => ({ from: m.from, text: m.text, lang: m.lang, ...(m.answer ? { answer: true } : {}) })),
     answers, skipped: [...skipped], asking, preview,
     title: details.title, description: details.description, category_code: details.category_code,
     locality: details.locality, taluka: details.taluka, pincode: details.pincode, urgency: details.urgency,
@@ -125,11 +126,11 @@ export function Report() {
     api.draft(id).then((d) => {
       if (d.status !== "draft") { setNotice({ text: t("resume_missing"), tone: "error" }); return; }
       const p = d.payload as Record<string, unknown>;
-      const saved = (p.messages as { from: Msg["from"]; text: string; lang?: Lang }[] | undefined) ?? [];
+      const saved = (p.messages as { from: Msg["from"]; text: string; lang?: Lang; answer?: boolean }[] | undefined) ?? [];
       const again = p.asking as FieldKey | null | undefined;
       // The question SARA was asking is asked again after the welcome, not twice.
       const kept = again && saved.length && saved[saved.length - 1].from === "sara" ? saved.slice(0, -1) : saved;
-      const restored: Msg[] = kept.map((m) => ({ id: nextId.current++, from: m.from, text: m.text, at: new Date(), lang: m.lang ?? lang }));
+      const restored: Msg[] = kept.map((m) => ({ id: nextId.current++, from: m.from, text: m.text, at: new Date(), lang: m.lang ?? lang, ...(m.answer ? { answer: true } : {}) }));
       restored.push({ id: nextId.current++, from: "sara", text: t("resume_welcome"), at: new Date(), lang });
       if (again) restored.push({ id: nextId.current++, from: "sara", text: t(ASK[again]), at: new Date(), lang });
       setMessages(restored.length > 1 ? restored : messages);
@@ -186,7 +187,8 @@ export function Report() {
     setInput("");
     setError(null);
     setNotice(null);
-    say("citizen", text);
+    const isAnswer = Boolean(preview && asking && asking !== "category_code");
+    say("citizen", text, isAnswer);
 
     // An answer to SARA's question: pick out each detail it contains instead of
     // putting the whole reply into the one field that was asked.
@@ -242,7 +244,7 @@ export function Report() {
   }
 
   function chooseOption(key: "category_code" | "urgency", value: string | number, label: string) {
-    say("citizen", label);
+    say("citizen", label, true);
     const nextAnswers = { ...answers, [key]: value };
     setAnswers(nextAnswers);
     askNext(ORDER.filter((k) => k !== key && missing.includes(k)));
