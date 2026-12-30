@@ -22,6 +22,7 @@ from app import services
 from app.ai.extraction import extract_complaint
 from app.ai.relevance import MESSAGES, assess as assess_relevance, is_civic
 from app.ai.guard import inspect_input, event, CONTACT, public_terms
+from app.ai.location import extract_location
 from app.ai.intake import build_preview, load_intake_categories
 from app.ai.urgency import suggest_urgency
 from app.ai.llm import create_client, LLMError
@@ -77,6 +78,20 @@ def address_pair(prefix):
     return locality, city
 
 
+def combined_location(value, address, landmark, taluka, pin):
+    """Location read on the server from the citizen's words (the model never sees places).
+
+    app.ai.location understands landmarks, chowk/nagar/road, villages and talukas in three
+    languages; the "locality, city PIN" reader and the PIN pattern fill what it leaves out."""
+    found = extract_location(value)
+    if address:  # an explicit "locality, city 431801" wins
+        found["locality"], found["taluka"] = found["locality"] or address[0], found["taluka"] or address[1]
+    found["locality"] = found["locality"] or (landmark.group() if landmark else None)
+    found["taluka"] = found["taluka"] or (taluka.group(1) if taluka else None)
+    found["pincode"] = "".join(pin.group().split()) if pin else found["pincode"]
+    return found
+
+
 def local_draft(value, catalog):
     matches = [
         k
@@ -110,11 +125,7 @@ def local_draft(value, catalog):
         category_code=code,
         urgency=None,
         language=language,
-        location=dict(
-            locality=address[0] if address else landmark.group() if landmark else None,
-            taluka=address[1] if address else taluka.group(1) if taluka else None,
-            pincode="".join(pin.group().split()) if pin else None,
-        ),
+        location=combined_location(value, address, landmark, taluka, pin),
     )
 
 
@@ -133,6 +144,16 @@ def extract(data: IntakeRequest, user: CurrentUser, db: DatabaseSession):
     assessment = inspect_input(db, actor, data.text)
     # Extension 02: answer only civic complaints. Anything else gets a polite reply
     # and nothing is drafted; insults inside a real complaint are masked.
+    # A follow-up message ("it's near the temple") needs no civic words of its own,
+    # but an insult, an order or an empty "ok" is refused instead of joining the complaint.
+    if data.latest and data.latest.strip() != data.text.strip():
+        newest = assess_relevance(data.latest)
+        if newest.code in {"ABUSIVE", "NOT_A_COMPLAINT", "TOO_SHORT"}:
+            if newest.code != "TOO_SHORT":
+                event(db, f"{newest.code}_INPUT", actor=actor, source="CITIZEN_INPUT",
+                      action="intake", decision="BLOCK_ACTION", severity="medium")
+            db.commit()
+            raise HTTPException(status_code=422, detail={"code": newest.code, "message": newest.message})
     relevance = assess_relevance(data.text)
     reason = relevance.code
     if reason in {"ABUSIVE", "NOT_A_COMPLAINT", "TOO_SHORT"}:

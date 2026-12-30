@@ -70,9 +70,12 @@ class ComplaintPreview(BaseModel):
 class IntakeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    text: str = Field(min_length=1, max_length=3000)
+    text: str = Field(min_length=1, max_length=6000)
+    # The newest chat message, checked on its own so an insult or an order sent
+    # after a real complaint is refused instead of riding along with it.
+    latest: str | None = Field(default=None, max_length=4000)
 
-    @field_validator("text")
+    @field_validator("text", "latest")
     @classmethod
     def postgres_text(cls, value):
-        return value.replace("\x00", "\ufffd")
+        return value.replace("\x00", "\ufffd") if value is not None else value

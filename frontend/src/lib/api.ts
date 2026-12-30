@@ -131,7 +131,8 @@ export const api = {
   departments: () => request<Department[]>("/departments"),
 
   // intake
-  extract: (text: string) => request<Preview>("/intake/extract", { method: "POST", json: { text } }),
+  extract: (text: string, latest?: string) =>
+    request<Preview>("/intake/extract", { method: "POST", json: latest && latest !== text ? { text, latest } : { text } }),
   confirm: (report_id: string, payload: ComplaintCreate) =>
     request<Complaint>("/intake/confirm", { method: "POST", json: { report_id, confirmed: true, payload } }),
   transcribe: (audio: Blob, language?: "en" | "hi" | "mr") => {

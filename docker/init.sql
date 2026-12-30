@@ -27,6 +27,7 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_app;
 \i /migrations/013_hotspot_inspections.sql
 \i /migrations/013_reopen_escalation.sql
 \i /migrations/014_active_policy_flags.sql
+\i /migrations/015_description_length.sql
 
 \connect sara_test
 \i /bootstrap/schema.sql
@@ -46,3 +47,4 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_tester;
 \i /migrations/013_hotspot_inspections.sql
 \i /migrations/013_reopen_escalation.sql
 \i /migrations/014_active_policy_flags.sql
+\i /migrations/015_description_length.sql
