@@ -6,7 +6,9 @@ def to_complaint_response(complaint: Complaint, *, hidden=False) -> ComplaintRes
     return ComplaintResponse(
         id=complaint.id,
         title="Protected report" if hidden else plain(complaint.title),
-        description="Restricted content" if hidden else plain(complaint.description),
+        # The citizen's words exactly as typed (React escapes them on screen). Masking
+        # is for AI inputs and public views, not for the owner or the officer.
+        description="Restricted content" if hidden else complaint.description,
 
         category_code=(
             complaint.category.code

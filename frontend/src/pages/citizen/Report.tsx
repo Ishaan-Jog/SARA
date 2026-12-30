@@ -12,8 +12,13 @@ import type { Category, Complaint, ComplaintCreate, Department, Preview } from "
 import { VoiceRecorder } from "../../components/VoiceRecorder";
 import { Button, ErrorNote, Field, StatusBadge, inputClass, useLoad } from "../../components/ui";
 
-/** rejected: a message SARA declined (not a civic complaint); it is shown but never used. */
-type Msg = { id: number; from: "sara" | "citizen"; text: string; at: Date; lang: Lang; rejected?: boolean };
+/** rejected: a message SARA declined (not a civic complaint); it is shown but never used.
+ *  answer: the citizen's reply to one of SARA's questions ("Which taluka?"); it fills that
+ *  field and is kept out of the complaint text. */
+type Msg = { id: number; from: "sara" | "citizen"; text: string; at: Date; lang: Lang; rejected?: boolean; answer?: boolean };
+
+/** Longest complaint the server keeps (app.schemas.DESCRIPTION_MAX). Never cut silently. */
+const DESCRIPTION_MAX = 4000;
 const REJECT_CODES = ["NEEDS_DETAILS", "TOO_SHORT", "ABUSIVE", "NOT_A_COMPLAINT", "OFF_TOPIC"] as const;
 type FieldKey = "category_code" | "locality" | "taluka" | "pincode" | "urgency" | "title" | "description";
 
@@ -59,8 +64,8 @@ export function Report() {
     return (official.length ? official : categories).slice().sort((a, b) => a.name.localeCompare(b.name));
   }, [categories]);
 
-  const say = (from: Msg["from"], text: string) =>
-    setMessages((m) => [...m, { id: nextId.current++, from, text, at: new Date(), lang }]);
+  const say = (from: Msg["from"], text: string, answer = false) =>
+    setMessages((m) => [...m, { id: nextId.current++, from, text, at: new Date(), lang, ...(answer ? { answer } : {}) }]);
 
   useEffect(() => {
     // Newer browsers return a Promise from scrollIntoView; an effect must return nothing.
@@ -68,7 +73,9 @@ export function Report() {
   }, [messages, busy]);
 
   const citizenText = messages.filter((m) => m.from === "citizen" && !m.rejected).map((m) => m.text).join("\n");
-  const firstMessage = messages.find((m) => m.from === "citizen" && !m.rejected)?.text ?? "";
+  // The complaint in the citizen's own words, exactly as typed: every accepted message,
+  // in order, without refused messages ("hi") or answers to SARA's questions.
+  const complaintText = messages.filter((m) => m.from === "citizen" && !m.rejected && !m.answer).map((m) => m.text).join("\n");
 
   // Merge: the citizen's direct answers override the AI draft; their own words fill the description.
   const details = useMemo(() => {
@@ -82,15 +89,15 @@ export function Report() {
       category,
       department: category ? departments.find((x) => x.id === category.department_id)?.name ?? null : null,
       title: pick<string>("title", d?.title) ?? category?.name ?? null,
-      // The offline draft only has a placeholder ("Reported issue: …"); the citizen's own first message says more.
-      description: pick<string>("description", firstMessage ? firstMessage.slice(0, 1000) : null)
-        ?? (d?.description && !/^Reported issue:/i.test(d.description) ? d.description : null),
+      // The citizen's own words, never the AI's version (that is kept separately).
+      description: pick<string>("description", complaintText || null),
       locality: pick<string>("locality", d?.location.locality),
       taluka: pick<string>("taluka", d?.location.taluka),
       pincode: pick<string>("pincode", d?.location.pincode),
       urgency: pick<number>("urgency", d?.urgency),
     };
-  }, [preview, answers, categories, departments, citizenText]);
+  }, [preview, answers, categories, departments, complaintText]);
+  const tooLong = (details.description?.length ?? 0) > DESCRIPTION_MAX;
 
   const missing = ORDER.filter((k) => {
     if (k === "pincode" && skipped.has("pincode")) return false;
@@ -100,7 +107,7 @@ export function Report() {
   });
   const suggestedUrgency = preview?.draft.urgency ?? null;
   const payload: ComplaintCreate | null =
-    preview && missing.length === 0 && details.category_code && details.title && details.description && details.locality && details.taluka && details.urgency
+    preview && !tooLong && missing.length === 0 && details.category_code && details.title && details.description && details.locality && details.taluka && details.urgency
       ? {
           title: details.title.slice(0, 100),
           description: details.description,
@@ -118,7 +125,7 @@ export function Report() {
 
   // Everything needed to resume this conversation later, plus the fields a draft checks.
   const snapshot = (): Record<string, unknown> => ({
-    messages: messages.filter((m) => !m.rejected).map((m) => ({ from: m.from, text: m.text, lang: m.lang })),
+    messages: messages.filter((m) => !m.rejected).map((m) => ({ from: m.from, text: m.text, lang: m.lang, ...(m.answer ? { answer: true } : {}) })),
     answers, skipped: [...skipped], asking, preview,
     title: details.title, description: details.description, category_code: details.category_code,
     locality: details.locality, taluka: details.taluka, pincode: details.pincode, urgency: details.urgency,
@@ -136,7 +143,7 @@ export function Report() {
       const again = p.asking as FieldKey | null | undefined;
       // The question SARA was asking is asked again after the welcome, not twice.
       const kept = again && saved.length && saved[saved.length - 1].from === "sara" ? saved.slice(0, -1) : saved;
-      const restored: Msg[] = kept.map((m) => ({ id: nextId.current++, from: m.from, text: m.text, at: new Date(), lang: m.lang ?? lang }));
+      const restored: Msg[] = kept.map((m) => ({ id: nextId.current++, from: m.from, text: m.text, at: new Date(), lang: m.lang ?? lang, ...((m as { answer?: boolean }).answer ? { answer: true } : {}) }));
       restored.push({ id: nextId.current++, from: "sara", text: t("resume_welcome"), at: new Date(), lang });
       if (again) restored.push({ id: nextId.current++, from: "sara", text: t(ASK[again]), at: new Date(), lang });
       setMessages(restored.length > 1 ? restored : messages);
@@ -194,7 +201,8 @@ export function Report() {
     setInput("");
     setError(null);
     setNotice(null);
-    say("citizen", text);
+    const isAnswer = Boolean(preview && asking && asking !== "category_code");
+    say("citizen", text, isAnswer);
 
     // An answer to SARA's question: pick out each detail it contains instead of
     // putting the whole reply into the one field that was asked.
@@ -216,8 +224,8 @@ export function Report() {
 
     setBusy(true);
     try {
-      const all = [citizenText, text].filter(Boolean).join("\n").slice(-3000);
-      const result = await api.extract(all);
+      const all = [citizenText, text].filter(Boolean).join("\n").slice(-6000);
+      const result = await api.extract(all, text);
       setPreview(result);
       if (result.requires_review) say("sara", t("chat_review_note"));
       // Work out what is still missing after this answer.
@@ -250,7 +258,7 @@ export function Report() {
   }
 
   function chooseOption(key: "category_code" | "urgency", value: string | number, label: string) {
-    say("citizen", label);
+    say("citizen", label, true);
     const nextAnswers = { ...answers, [key]: value };
     setAnswers(nextAnswers);
     askNext(ORDER.filter((k) => k !== key && missing.includes(k)));
@@ -470,6 +478,11 @@ export function Report() {
                     <Button onClick={submit} busy={submitting}><Check className="size-4" aria-hidden />{submitting ? t("submitting") : t("confirm_submit")}</Button>
                   </div>
                 </div>
+              ) : tooLong ? (
+                <div className="mt-4 flex flex-wrap items-center gap-3 rounded-md bg-warning-soft px-3 py-2 text-sm text-warning">
+                  <span>{t("too_long").replace("{n}", String(details.description?.length ?? 0)).replace("{max}", String(DESCRIPTION_MAX))}</span>
+                  <Button variant="secondary" onClick={() => setEditing(true)}><Pencil className="size-4" aria-hidden />{t("edit_details")}</Button>
+                </div>
               ) : (
                 missing.length > 0 && <p className="mt-4 text-sm text-muted">{t("chat_need")} {missing.map((k) => t(`f_${k === "category_code" ? "category" : k}` as TKey)).join(", ")}</p>
               )}
@@ -514,7 +527,7 @@ function EditForm({ details, categories, onSave, onCancel }: {
         </select>
       </Field>
       <Field label={t("f_title")} htmlFor="e-title"><input id="e-title" required minLength={5} maxLength={100} className={inputClass} value={v.title} onChange={set("title")} /></Field>
-      <Field label={t("f_description")} htmlFor="e-desc"><textarea id="e-desc" required minLength={10} maxLength={1000} rows={4} className={inputClass} value={v.description} onChange={set("description")} /></Field>
+      <Field label={t("f_description")} htmlFor="e-desc"><textarea id="e-desc" required minLength={1} maxLength={DESCRIPTION_MAX} rows={4} className={inputClass} value={v.description} onChange={set("description")} /></Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("f_locality")} htmlFor="e-loc"><input id="e-loc" required minLength={2} maxLength={100} className={inputClass} value={v.locality} onChange={set("locality")} /></Field>
         <Field label={t("f_taluka")} htmlFor="e-tal"><input id="e-tal" required minLength={2} maxLength={100} className={inputClass} value={v.taluka} onChange={set("taluka")} /></Field>

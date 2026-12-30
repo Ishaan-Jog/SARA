@@ -6,6 +6,10 @@ from pydantic import (
     model_validator
 )
 
+
+# Longest complaint a citizen can send (about two pages); the chat shows the limit.
+DESCRIPTION_MAX = 4000
+
 class Role(str, Enum):
     CITIZEN = "citizen"
     OFFICER = "officer"
@@ -80,9 +84,10 @@ class ComplaintBase(BaseModel):
 
     title: str = Field(min_length=5, max_length=100)
 
+    # The citizen's own words: any genuine length ("पाणी नाही" is a complaint).
     description: str = Field(
-        min_length=10,
-        max_length=1000
+        min_length=1,
+        max_length=DESCRIPTION_MAX
     )
 
     location: Location
@@ -97,7 +102,7 @@ class ComplaintCreate(ComplaintBase):
         min_length=1,
         max_length=50
     )
-    ai_formatted_description: str | None = Field(default=None, max_length=1000)
+    ai_formatted_description: str | None = Field(default=None, max_length=DESCRIPTION_MAX)
 
     # Optional intake signals. They can only make the policy decision MORE
     # conservative (human review), never grant extra permissions.

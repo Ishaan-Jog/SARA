@@ -60,6 +60,40 @@ services:
       timeout: 5s
       retries: 20
 
+  # Runs agent jobs, SLA checks, escalations, follow-ups and hotspot scans on its own.
+  worker:
+    <<: *python
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: sara
+      DB_USER: sara_app
+      DB_PASSWORD: ${LOCAL_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Missing JWT secret}
+      VERSION: ${VERSION}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL}
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL}
+      OPENAI_EMBEDDING_DIMENSIONS: ${OPENAI_EMBEDDING_DIMENSIONS}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-https://cloud.langfuse.com}
+      LANGFUSE_PROJECT_ID: ${LANGFUSE_PROJECT_ID:-}
+      LANGFUSE_PUBLIC_TRACES: ${LANGFUSE_PUBLIC_TRACES:-false}
+      LANGFUSE_SESSION_ID: ${LANGFUSE_SESSION_ID:-sara-demo}
+      LANGFUSE_ENVIRONMENT: ${LANGFUSE_ENVIRONMENT:-development}
+      OPENAI_TRANSCRIBE_MODEL: ${OPENAI_TRANSCRIBE_MODEL:-gpt-transcribe}
+      OPENAI_TTS_MODEL: ${OPENAI_TTS_MODEL:-gpt-4o-mini-tts}
+      OPENAI_TTS_VOICE: ${OPENAI_TTS_VOICE:-coral}
+      FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+    command: ["python", "-m", "app.scheduler"]
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+
   tests:
     <<: *python
     profiles: [test]

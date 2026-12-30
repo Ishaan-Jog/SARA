@@ -2,7 +2,7 @@ from datetime import datetime, timezone, timedelta
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from app.authorization import authorize, protected
-from app.ai.guard import event, inspect_input, scan
+from app.ai.guard import event, inspect_input, restricts, scan
 from app import crud
 from app.database import write_transaction
 from app.models import User, Complaint, Department
@@ -43,8 +43,8 @@ def actor_name(user: User) -> str:
 def serialize(db, complaint, user):
     hidden = user.role != "citizen" and (
         complaint.restricted or protected(db, complaint.category_id)
-        or scan(" ".join((complaint.title, complaint.description or "", complaint.locality,
-                         complaint.taluka, complaint.resolution_note or ""))).requires_review
+        or restricts(" ".join((complaint.title, complaint.description or "", complaint.locality,
+                               complaint.taluka, complaint.resolution_note or "")))
     )
     return to_complaint_response(complaint, hidden=hidden)
 
@@ -144,7 +144,10 @@ def register_complaint(
         department = (db.get(Department, routing["department_id"]) if routing else None) or category.department
         sla = timedelta(days=routing["sla_days"]) if routing else timedelta(hours=category.sla_hours)
 
-        restricted = protected(db, category.id, lock=True) or review or assessment.requires_review
+        # A sensitive matter or malformed input restricts the case; a phone number alone
+        # does not (it stays out of AI inputs and public views instead).
+        restricted = protected(db, category.id, lock=True) or restricts(" ".join([
+            data.title, data.description, data.location.locality, data.location.taluka]))
         if restricted:
             event(db, "RESTRICTED_REPORT", actor=user.id, action="register",
                   decision="REQUIRE_HUMAN_REVIEW")
@@ -270,8 +273,8 @@ def change_status(
         current = protected(db, complaint.category_id, lock=True)
         authorize(db, user, "status", restricted=current or complaint.restricted)
         if data.resolution_note:
-            finding = inspect_input(db, user.id, data.resolution_note, "resolution")
-            if finding.requires_review:
+            inspect_input(db, user.id, data.resolution_note, "resolution")  # logged
+            if restricts(data.resolution_note):
                 complaint.restricted = True
         previous = complaint.status
         target = data.status.value

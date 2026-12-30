@@ -11,7 +11,7 @@ for db in sara sara_test; do
            /migrations/011_live_policy_schema.sql /migrations/012_field_evidence.sql \
            /migrations/012_drafts_and_followups.sql /migrations/012_department_tasks.sql \
            /migrations/013_hotspot_inspections.sql /migrations/013_reopen_escalation.sql \
-           /migrations/014_active_policy_flags.sql; do
+           /migrations/014_active_policy_flags.sql /migrations/015_description_length.sql; do
     psql -q -U postgres -d "$db" -v ON_ERROR_STOP=1 -f "$f"
   done
   echo "migrated $db"
