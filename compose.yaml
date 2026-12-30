@@ -22,7 +22,7 @@ services:
       - ./docker:/bootstrap:ro
       - ./sql:/migrations:ro
     healthcheck:
-      test: ["CMD-SHELL", "PGPASSWORD=$$TEST_PASSWORD psql -h 127.0.0.1 -U sara_tester -d sara_test -Atc 'SELECT count(*) FROM public.categories' | grep -qx 6"]
+      test: ["CMD-SHELL", "PGPASSWORD=$$TEST_PASSWORD psql -h 127.0.0.1 -U sara_tester -d sara_test -Atc 'SELECT count(*) >= 6 FROM public.categories' | grep -qx t"]
       interval: 3s
       timeout: 5s
       retries: 30

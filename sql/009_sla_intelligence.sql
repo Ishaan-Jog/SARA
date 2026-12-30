@@ -106,8 +106,8 @@ BEGIN
                             ELSE ARRAY['sara_app', 'sara_developer'] END
     LOOP
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
-            EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', r);
-            EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', r);
+            EXECUTE format('GRANT SELECT ON public.sla_history_outcomes, public.sla_department_workload, public.sla_risk_eligible TO %I', r);
+            EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.sla_department_capacity, public.sla_risk_alerts TO %I', r);
         END IF;
     END LOOP;
 END $$;

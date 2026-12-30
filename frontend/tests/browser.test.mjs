@@ -3,6 +3,17 @@ import {test, before, after} from "node:test";
 import assert from "node:assert/strict";
 import {chromium} from "playwright-core";
 import {preview} from "vite";
+import {createRequire} from "node:module";
+
+async function checkAccess(page) {
+  await page.addScriptTag({path:createRequire(import.meta.url).resolve("axe-core/axe.min.js")});
+  const issues = await page.evaluate(async()=>{
+    const {violations} = await window.axe.run(document, {runOnly:{type:"tag",
+      values:["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa"]}});
+    return violations.map(v=>[v.id,v.nodes.length,v.nodes[0].target,v.nodes[0].failureSummary]);
+  });
+  assert.deepEqual(issues,[]);
+}
 
 let server, browser, base;
 before(async () => {
@@ -51,6 +62,7 @@ for (const path of ["/","/help","/signin","/report","/my","/my/1",...staff]) {
     const page = await open(t,path,path==="/signin"?null:role);
     assert.equal(new URL(page.url()).pathname,path);
     assert.ok((await page.locator("main").innerText()).trim().length>5);
+    await checkAccess(page);
   });
 }
 
@@ -67,6 +79,7 @@ for (const [lang,title] of [["mr","तक्रार नोंदवा"],["hi"
     const page = await open(t,"/report","citizen",undefined,lang,360);
     assert.equal(await page.locator("main h1").first().innerText(),title);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await checkAccess(page);
   });
 }
 
@@ -163,6 +176,7 @@ for (const mode of ["skip","offline","validation","edit"]) test("report "+mode, 
   await say(msg);
   if(mode==="skip") await click("I don't know the PIN code");
   await click("3. Moderate");
+  if(mode==="skip") await checkAccess(page);
   assert.equal(await page.locator("b").filter({hasText:"synthetic"}).count(),0);
   assert.equal(turns[1],msg);
   assert.equal(posts.length,0);
@@ -190,3 +204,70 @@ for (const mode of ["skip","offline","validation","edit"]) test("report "+mode, 
   assert.equal(posts.length,["skip","edit"].includes(mode)?1:2);
   assert.equal(await page.evaluate(()=>localStorage.getItem("sara.pending.qa")),"[]");
 });
+
+test("keyboard skip link and reduced motion", async t=>{
+  const page=await open(t,"/report","citizen");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.evaluate(()=>{
+    const scroll=Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView=function(options){
+      window.scrollMode=options?.behavior;
+      scroll.call(this,options);
+    };
+  });
+  await page.keyboard.press("Tab");
+  assert.equal(await page.locator(":focus").getAttribute("href"),"#main");
+  await page.keyboard.press("Enter");
+  await page.waitForURL(base+"/report#main");
+  await page.keyboard.press("Tab");
+  assert.ok(await page.locator("main :focus").count());
+  assert.notEqual(await page.locator(":focus").evaluate(el=>getComputedStyle(el).outlineStyle),"none");
+  await page.locator("#chat-input").fill("Water leaking near school");
+  await page.getByRole("button",{name:"Send",exact:true}).click();
+  await page.waitForFunction(()=>window.scrollMode==="instant");
+});
+
+for(const mode of ["record","denied","leave","pending","constructor-error"]){
+  test("microphone "+mode,async t=>{
+    let uploads=0;
+    const page=await open(t,"/report","citizen",(path,req)=>{
+      if(path==="/intake/transcribe"){
+        uploads++;
+        return req.postDataBuffer().length>500 ? {json:{text:"Synthetic water report"}} : {status:422,json:{detail:"Empty audio"}};
+      }
+    });
+    await page.evaluate(mode=>{
+      navigator.mediaDevices.getUserMedia=async()=>{
+        if(mode==="denied") throw new DOMException("Denied","NotAllowedError");
+        const ctx=new AudioContext();
+        const tone=ctx.createOscillator(), destination=ctx.createMediaStreamDestination();
+        tone.connect(destination);
+        tone.start();
+        window.testTrack=destination.stream.getAudioTracks()[0];
+        if(mode==="pending") await new Promise(r=>window.allowMic=r);
+        return destination.stream;
+      };
+      if(mode==="constructor-error") MediaRecorder.isTypeSupported=()=>{throw new Error("codec unavailable");};
+    },mode);
+    await page.getByRole("button",{name:"Speak",exact:true}).click();
+    if(mode==="record"){
+      const stop=page.getByRole("button",{name:"Stop recording"});
+      await stop.waitFor();
+      await page.waitForTimeout(500);
+      await stop.click();
+      await page.waitForFunction(()=>document.querySelector("#chat-input").value==="Synthetic water report");
+      assert.ok(await page.locator("#chat-input").isEditable());
+    }else if(mode==="denied" || mode==="constructor-error"){
+      await page.getByText(/cannot use your microphone/).waitFor();
+      assert.ok(await page.locator("#chat-input").isEditable());
+    }else{
+      if(mode==="leave") await page.getByRole("button",{name:"Stop recording"}).waitFor();
+      await page.locator("a[href='/help']").first().click();
+      await page.waitForURL(base+"/help");
+      await page.locator("#chat-input").waitFor({state:"detached"});
+      if(mode==="pending") await page.evaluate(()=>window.allowMic());
+    }
+    if(mode!=="denied") await page.waitForFunction(()=>window.testTrack.readyState==="ended");
+    assert.equal(uploads,mode==="record"?1:0);
+  });
+}

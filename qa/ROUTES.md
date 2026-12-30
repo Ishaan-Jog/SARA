@@ -59,7 +59,7 @@ The optional tests.qa_routes plugin observed these status codes in the 356-test 
 | `POST /complaints/{complaint_id}/tasks` | B17 | 201, 401, 403, 404, 409, 422 |
 | `POST /drafts` | B19 | 201, 401, 409 |
 | `POST /drafts/{draft_id}/discard` | B19 | 200, 401, 404 |
-| `POST /drafts/{draft_id}/submit` | B19 | 200, 201, 401, 422 |
+| `POST /drafts/{draft_id}/submit` | B19 | 200, 201, 401, 409, 422 |
 | `POST /duplicates/proposals/{proposal_id}/decision` | B11 | 200, 401, 403, 409 |
 | `POST /duplicates/{complaint_id}/propose` | B11 | 200, 401, 403, 409 |
 | `POST /escalations/sweep` | B22 | 200, 401, 403 |

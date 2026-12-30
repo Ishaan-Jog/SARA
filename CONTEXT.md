@@ -116,6 +116,8 @@ Read [the migration, demo and safety notes](https://www.google.com/search?q=EXTE
 
 ## Extension 05 · drafts and follow-ups
 
+- Submit under a single write_transaction via services.register_in_transaction. Keep draft and per-citizen submission-key locks until the complaint, policy, job and draft link commit together. Multi-tab replays with matching JSON return the canonical complaint without relinking or deleting the second draft. Test concurrency only in the disposable overlay.
+
 - Ishaan's PR #17, fixed in PR #19 (draft submission always returned 422: nested `location` and a response model used as an ORM row).
 - Drafts belong to their citizen; submission is idempotent per draft and per `Idempotency-Key`. CORS allows that header for the browser.
 - Follow-ups: `waiting → reminded → escalated_human`, or `answered` when the citizen calls `/followups/{complaint_id}/answered`. `scan_silent_followups()` never closes or resolves a case.
@@ -137,7 +139,7 @@ All seven required extensions (01–07) are implemented. Remaining work is harde
 
 ## Latest verification and next steps
 
-**2026-12-30 · QA retest.** Fixed negated and decimal urgency, Marathi combining marks and spaced PINs. Task scope and delegated staff UI are documented under Extension 03. All 419 tests passed (356 Docker pytest, 27 Node logic, 35 simulated Chrome, one Chrome → FastAPI TestClient → PostgreSQL test). All 73 OpenAPI operations returned a 2xx. TypeScript and production build passed. Local Docker API refreshed and healthy. Next test simultaneous handoffs and closure in a disposable stack. Live providers, fresh migration replay, load and full accessibility checks remain open. Earlier counts below are historical.
+**2026-12-30 · Extended QA.** [Test log](qa/SARA_QA_Log.csv) and [procedures](qa/EXTENDED.md). Draft registration and key linkage now commit together. Matching retries share a complaint, divergent drafts conflict. Fixed recorder cleanup, focus and reduced motion, list semantics, catalog health probe and migration grants. Verified 425 baseline tests (356 backend, 27 logic, 41 Chrome, 1 integrated with four English/Hindi/Marathi submissions), repeat 41 on Edge, 22 axe states per browser, 11 live OpenAI checks, Langfuse observation readback with public sharing disabled, physical mic capture and disposable DB load/recovery. Reapplied docker/security.sql to local sara and sara_test and refreshed API. No shared DB changed. Next run manual screen-reader and sustained deployment load trials. Earlier counts below are historical.
 
 **2026-12-30 · `fix/worker-offline`.** End-to-end check of `main` at `7ee1a57` (PR #25): every staff page as admin and officer, the escalation panel (two simulated misses: supervisor +12 h, senior +6 h from official V4), V4 activation through the API, and a citizen in the browser (Marathi chat → submit → resolved → *No, the problem is still there* → Reopened at supervisor level). Found and fixed: the orchestration worker exited at start without `OPENAI_API_KEY`, and a failing embedding call retried and then failed the run, so no policy-agent events, notifications or work orders were ever written. Now it runs without a key (case memory and duplicates reported `unavailable`) and, with a key, retries a model failure and carries on without it on the last attempt. The chat no longer autosaves while a submission is in flight (a harmless 404). **223 tests pass.**
 

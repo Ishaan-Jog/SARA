@@ -48,7 +48,7 @@ export function Report() {
   const [submitting, setSubmitting] = useState(false);
   const [created, setCreated] = useState<Complaint | null>(null);
   const nextId = useRef(1);
-  const listEnd = useRef<HTMLDivElement>(null);
+  const listEnd = useRef<HTMLLIElement>(null);
   // Extension 05: the unfinished report is saved on the server as the citizen talks.
   const username = useAuth().user?.username ?? "citizen";
   const [params, setParams] = useSearchParams();
@@ -69,7 +69,8 @@ export function Report() {
 
   useEffect(() => {
     // Newer browsers return a Promise from scrollIntoView; an effect must return nothing.
-    void listEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    void listEnd.current?.scrollIntoView({ behavior: reduce ? "instant" : "smooth", block: "end" });
   }, [messages, busy]);
 
   const citizenText = messages.filter((m) => m.from === "citizen" && !m.rejected).map((m) => m.text).join("\n");
@@ -379,7 +380,7 @@ export function Report() {
                 </div>
               </li>
             )}
-            <div ref={listEnd} />
+            <li aria-hidden="true" ref={listEnd} />
           </ol>
 
           {/* Quick answers for the current question */}

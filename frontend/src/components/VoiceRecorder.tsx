@@ -3,7 +3,7 @@ import { Mic, Square, Loader2 } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 
-type State = "idle" | "recording" | "working";
+type State = "idle" | "requesting" | "recording" | "working";
 
 /**
  * Records in the browser and sends the audio to POST /intake/transcribe.
@@ -22,7 +22,19 @@ export function VoiceRecorder({ onText, onNotice, disabled }: {
   const chunks = useRef<Blob[]>([]);
   const timer = useRef<number | null>(null);
 
-  useEffect(() => () => stopTracks(), []);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (recorder.current) {
+        recorder.current.onstop = null;
+        recorder.current.ondataavailable = null;
+      }
+      stopTracks();
+      chunks.current = [];
+    };
+  }, []);
   // Keep recordings well under the API's 10 MB limit.
   useEffect(() => {
     if (state === "recording" && seconds >= 180) stop();
@@ -39,13 +51,24 @@ export function VoiceRecorder({ onText, onNotice, disabled }: {
       onNotice(t("voice_unsupported"), "error");
       return;
     }
+    setState("requesting");
+    let stream: MediaStream | undefined;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!mounted.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       const type = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((m) => MediaRecorder.isTypeSupported(m));
       const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
       chunks.current = [];
       rec.ondataavailable = (e) => e.data.size && chunks.current.push(e.data);
-      rec.onstop = () => void send(new Blob(chunks.current, { type: rec.mimeType || "audio/webm" }));
+      rec.onstop = () => {
+        stopTracks();
+        const blob = new Blob(chunks.current, { type: rec.mimeType || "audio/webm" });
+        chunks.current = [];
+        if (mounted.current) void send(blob);
+      };
       recorder.current = rec;
       rec.start();
       setSeconds(0);
@@ -53,6 +76,9 @@ export function VoiceRecorder({ onText, onNotice, disabled }: {
       setState("recording");
       onNotice(t("voice_listening"), "info");
     } catch {
+      stream?.getTracks().forEach(track => track.stop());
+      if (!mounted.current) return;
+      setState("idle");
       onNotice(t("voice_denied"), "error");
     }
   }
@@ -67,6 +93,7 @@ export function VoiceRecorder({ onText, onNotice, disabled }: {
     onNotice(t("voice_working"), "info");
     try {
       const { text } = await api.transcribe(blob, lang); // the chosen language is a hint
+      if (!mounted.current) return;
       if (text.trim()) {
         onText(text.trim());
         onNotice(t("voice_ready"), "info");
@@ -74,10 +101,11 @@ export function VoiceRecorder({ onText, onNotice, disabled }: {
         onNotice(t("voice_unavailable"), "error");
       }
     } catch (err) {
+      if (!mounted.current) return;
       const status = err instanceof ApiError ? err.status : 0;
       onNotice(status === 422 ? (err as Error).message : t("voice_unavailable"), "error");
     } finally {
-      setState("idle");
+      if (mounted.current) setState("idle");
     }
   }
 
@@ -92,7 +120,7 @@ export function VoiceRecorder({ onText, onNotice, disabled }: {
     );
   }
   return (
-    <button type="button" onClick={start} disabled={disabled || state === "working"} aria-label={t("voice_start")}
+    <button type="button" onClick={start} disabled={disabled || state !== "idle"} aria-label={t("voice_start")}
       className="inline-flex size-12 shrink-0 items-center justify-center rounded-full border border-line bg-white text-primary hover:border-primary hover:bg-sky disabled:opacity-50">
       {state === "working" ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <Mic className="size-5" aria-hidden />}
     </button>

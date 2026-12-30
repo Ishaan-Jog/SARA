@@ -49,14 +49,16 @@ export function Overview() {
     <>
       <PageHeader title="Overview" description={admin ? "All departments." : `Grievances for ${department ?? "your department"}.`} />
       {complaints.error && <ErrorNote message={complaints.error} onRetry={complaints.reload} />}
-      <dl className="grid gap-px overflow-hidden rounded-[var(--radius-panel)] border border-line bg-line sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+      <ul className="grid gap-px overflow-hidden rounded-[var(--radius-panel)] border border-line bg-line sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
         {tiles.map((x) => (
-          <Link key={x.label} to={x.to} className="bg-white px-5 py-4 hover:bg-page">
-            <dt className="text-sm text-muted">{x.label}</dt>
-            <dd className="mt-1 text-3xl font-bold tabular-nums text-navy">{x.value ?? "—"}</dd>
-          </Link>
+          <li key={x.label} className="bg-white hover:bg-page">
+            <Link to={x.to} className="block h-full px-5 py-4">
+              <span className="block text-sm text-muted">{x.label}</span>
+              <span className="block mt-1 text-3xl font-bold tabular-nums text-navy">{x.value ?? "—"}</span>
+            </Link>
+          </li>
         ))}
-      </dl>
+      </ul>
       {complaints.loading ? <Spinner label="Loading grievances…" /> : (
         <div className="mt-6 grid gap-6 xl:grid-cols-2">
           <Panel title="By status">

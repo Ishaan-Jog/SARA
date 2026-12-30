@@ -109,34 +109,39 @@ def register_complaint(
     *, report_id=None
 ):
     with write_transaction(db):
-        authorize(db, user, "register")
-        review = False
-        if report_id is not None:
-            report = db.execute(text("""
-                SELECT complaint_id, requires_review, created_at FROM intake_reports
-                WHERE id=:id AND citizen_id=:actor FOR UPDATE
-            """), {"id": report_id, "actor": user.id}).mappings().one_or_none()
-            if not report:
-                event(db, "RESOURCE_UNAVAILABLE", actor=user.id, action="confirm")
-                raise ServiceError(404, "Preview unavailable")
-            if report["complaint_id"]:
-                return get_complaint(db, report["complaint_id"], user)
-            if datetime.now(timezone.utc) - report["created_at"] > timedelta(hours=24):
-                raise ServiceError(409, "Preview expired. Please review again.")
-            review = report["requires_review"]
-        assessment = inspect_input(db, user.id, " ".join([
-            data.title, data.description, data.location.locality, data.location.taluka
-        ]), "register")
-        category = crud.get_category_by_code(
-            db, data.category_code
-        )
+        return register_in_transaction(db, data, user, report_id=report_id)
 
-        if category is None:
-            raise ServiceError(
-                422,
-                "Invalid complaint category"
-            )
 
+def register_in_transaction(
+    db: Session, data: ComplaintCreate, user: User, *, report_id=None
+):
+    """Caller owns commit so draft locks survive until the idempotency key is linked."""
+    authorize(db, user, "register")
+    review = False
+    if report_id is not None:
+        report = db.execute(text("""
+            SELECT complaint_id, requires_review, created_at FROM intake_reports
+            WHERE id=:id AND citizen_id=:actor FOR UPDATE
+        """), {"id": report_id, "actor": user.id}).mappings().one_or_none()
+        if not report:
+            event(db, "RESOURCE_UNAVAILABLE", actor=user.id, action="confirm")
+            raise ServiceError(404, "Preview unavailable")
+        if report["complaint_id"]:
+            return get_complaint(db, report["complaint_id"], user)
+        if datetime.now(timezone.utc) - report["created_at"] > timedelta(hours=24):
+            raise ServiceError(409, "Preview expired. Please review again.")
+        review = report["requires_review"]
+    assessment = inspect_input(db, user.id, " ".join([
+        data.title, data.description, data.location.locality, data.location.taluka
+    ]), "register")
+    category = crud.get_category_by_code(
+        db, data.category_code
+    )
+
+    if category is None:
+        raise ServiceError(
+            422,
+            "Invalid complaint category"
         now = datetime.now(timezone.utc)
         # Extension 01: the ACTIVE policy version decides department, deadline and the
         # extra questions for new complaints, without a restart.
@@ -179,67 +184,106 @@ def register_complaint(
             missing_fields=routing["required_fields"] if routing else [],
         )
 
-        crud.add_complaint(db, complaint)
-        if report_id is not None:
-            db.execute(text("UPDATE intake_reports SET complaint_id=:cid WHERE id=:id"),
-                       {"id": report_id, "cid": complaint.id})
+    now = datetime.now(timezone.utc)
+    # Extension 01: the ACTIVE policy version decides department, deadline and the
+    # extra questions for new complaints, without a restart.
+    routing = active_routing(db, category.external_category_id, data.location.taluka)
+    department = (db.get(Department, routing["department_id"]) if routing else None) or category.department
+    sla = timedelta(days=routing["sla_days"]) if routing else timedelta(hours=category.sla_hours)
 
+    restricted = protected(db, category.id, lock=True) or review or assessment.requires_review
+    if restricted:
+        event(db, "RESTRICTED_REPORT", actor=user.id, action="register",
+              decision="REQUIRE_HUMAN_REVIEW")
+    ai_meta = {}
+    if data.ai_formatted_description and data.ai_formatted_description.strip() != data.description.strip():
+        ai_meta["ai_formatted_description"] = data.ai_formatted_description.strip()
+
+    complaint = Complaint(
+        restricted=restricted,
+        title=data.title,
+        description=data.description,
+        ai_metadata=ai_meta,
+
+        citizen_id=user.id,
+
+        category=category,
+        department=department,
+
+        locality=data.location.locality,
+        taluka=data.location.taluka,
+        pincode=data.location.pincode,
+
+        urgency=data.urgency,
+        status="Pending" if restricted else "Assigned",
+        created_at=now,
+
+        sla_deadline=now + sla,
+        policy_version=routing["version"] if routing else None,
+        missing_fields=routing["required_fields"] if routing else [],
+    )
+
+    crud.add_complaint(db, complaint)
+    if report_id is not None:
+        db.execute(text("UPDATE intake_reports SET complaint_id=:cid WHERE id=:id"),
+                   {"id": report_id, "cid": complaint.id})
+
+    crud.add_audit(
+        db,
+        complaint.id,
+        "Complaint registered",
+        actor_name(user)
+    )
+
+    crud.add_audit(
+        db,
+        complaint.id,
+        "Restricted review" if restricted else f"Automatically assigned to {department.name}",
+        "SYSTEM"
+    )
+
+    # Deterministic policy decision + durable analysis job, in the same
+    # transaction: a saved complaint always has both. An Extension 02
+    # restriction counts as a sensitivity signal, so restricted reports
+    # never reach external AI.
+    decision = policy.decide_for_complaint(
+        db,
+        complaint,
+        confidence=data.intake_confidence,
+        model_sensitive_hint=data.intake_sensitive_hint or restricted
+    )
+
+    if routing:
         crud.add_audit(
-            db,
-            complaint.id,
-            "Complaint registered",
-            actor_name(user)
+            db, complaint.id,
+            f"Policy {routing['version']}: {'local rule for ' + complaint.taluka if routing['local_rule'] else 'category rule'}, "
+            f"{routing['sla_days']} days" + (f", needs {', '.join(routing['required_fields'])}" if routing["required_fields"] else ""),
+            "SYSTEM:policy",
         )
+        if routing["require_review"] and decision.queue == "ROUTINE":
+            decision = policy.PolicyDecision(
+                queue="HUMAN_REVIEW", reason_code="LOCAL_RULE_REQUIRE_REVIEW",
+                rule_text="Active local rule requires human review for this category and taluka.",
+                mask_identity=False, external_ai_allowed=False, ai_may_propose_resolution=False,
+                policy_version=routing["version"])
+            policy.save_decision(db, complaint.id, decision, category.external_category_id)
 
-        crud.add_audit(
-            db,
-            complaint.id,
-            "Restricted review" if restricted else f"Automatically assigned to {department.name}",
-            "SYSTEM"
+    crud.add_audit(
+        db,
+        complaint.id,
+        f"Policy: {decision.queue} ({decision.reason_code})",
+        "SYSTEM:policy"
+    )
+
+    jobs.enqueue_run(
+        db,
+        complaint.id,
+        calculate_source_hash(
+            prepare_complaint_text(complaint.title, complaint.description)
         )
+    )
 
-        # Deterministic policy decision + durable analysis job, in the same
-        # transaction: a saved complaint always has both. An Extension 02
-        # restriction counts as a sensitivity signal, so restricted reports
-        # never reach external AI.
-        decision = policy.decide_for_complaint(
-            db,
-            complaint,
-            confidence=data.intake_confidence,
-            model_sensitive_hint=data.intake_sensitive_hint or restricted
-        )
-
-        if routing:
-            crud.add_audit(
-                db, complaint.id,
-                f"Policy {routing['version']}: {'local rule for ' + complaint.taluka if routing['local_rule'] else 'category rule'}, "
-                f"{routing['sla_days']} days" + (f", needs {', '.join(routing['required_fields'])}" if routing["required_fields"] else ""),
-                "SYSTEM:policy",
-            )
-            if routing["require_review"] and decision.queue == "ROUTINE":
-                decision = policy.PolicyDecision(
-                    queue="HUMAN_REVIEW", reason_code="LOCAL_RULE_REQUIRE_REVIEW",
-                    rule_text="Active local rule requires human review for this category and taluka.",
-                    mask_identity=False, external_ai_allowed=False, ai_may_propose_resolution=False,
-                    policy_version=routing["version"])
-                policy.save_decision(db, complaint.id, decision, category.external_category_id)
-
-        crud.add_audit(
-            db,
-            complaint.id,
-            f"Policy: {decision.queue} ({decision.reason_code})",
-            "SYSTEM:policy"
-        )
-
-        jobs.enqueue_run(
-            db,
-            complaint.id,
-            calculate_source_hash(
-                prepare_complaint_text(complaint.title, complaint.description)
-            )
-        )
-
-        response = serialize(db, complaint, user)
+    response = serialize(db, complaint, user)
 
     return response
 
