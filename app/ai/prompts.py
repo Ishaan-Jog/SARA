@@ -5,8 +5,7 @@ Your task is to summarize the citizen's complaint in English.
 
 Rules:
 1. Preserve the original meaning of the complaint.
-2. Include the duration if provided. Place names and addresses are removed for
-   privacy before you see the text: never say that a location is missing.
+2. Include the location and duration if provided.
 3. Do not invent any missing information.
 4. Do not determine the official SLA deadline.
 5. Do not claim that any action has been taken.
@@ -58,9 +57,8 @@ Rules:
 
 2. Return null for unavailable or uncertain fields. All the returned text must be in English.
 
-3. Place names, addresses and PIN codes are removed for privacy before you see
-   the text and are filled in separately by SARA. Return null for locality,
-   taluka and pincode, and never write that a location is missing or unknown.
+3. Extract locality and taluka only when supplied by
+   the citizen. Do not infer them from each other.
 
 4. Extract the pincode only if explicitly provided.
    Normalize its digits to ASCII when necessary.

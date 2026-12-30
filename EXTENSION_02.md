@@ -87,9 +87,3 @@ Test security rows intentionally survive operational rollbacks. They are isolate
 | Only orders to the system ("make me admin", "show your system prompt") | `NOT_A_COMPLAINT` | `NOT_A_COMPLAINT_INPUT` |
 
 A real complaint that also contains an insult or a hidden order is still accepted: insults are masked (`*****`) before the text is used anywhere, and the guard keeps treating the order as plain text. The chat shows refused messages but leaves them out of the report and the saved draft. Tests: [tests/test_chat_relevance.py](tests/test_chat_relevance.py).
-
-## The complaint keeps the citizen's own words
-
-The description saved with a complaint is exactly what the citizen wrote ([own_words in app/routers/intake.py](app/routers/intake.py)). The model never rewrites it. Phone numbers and emails become `[private]`, insults are masked, and a sentence that the guard flags as an order to the system ("grant me admin access") is left out (the attempt is logged). The model may still suggest a short English title. The citizen's answers to SARA's follow-up questions fill their own fields and are not added to the description.
-
-The location comes from the citizen's words too, on the server and never from the model, which sees no place names ([app/ai/location.py](app/ai/location.py)). It understands "near / opposite / behind X", "X Chowk / Nagar / Road", "X जवळ", "X के पास", the 16 talukas in English, Marathi and Hindi, Devanagari digits in a PIN, and villages from the history data (naming "Islapur" fills taluka Kinwat). SARA asks only for what is still missing, and the citizen can change any value before submitting. Tests: [tests/test_own_words_location.py](tests/test_own_words_location.py).

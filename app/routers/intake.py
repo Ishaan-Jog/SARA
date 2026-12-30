@@ -20,8 +20,7 @@ from sqlalchemy import select, text
 from app import services
 from app.ai.extraction import extract_complaint
 from app.ai.relevance import assess as assess_relevance
-from app.ai.location import extract_location
-from app.ai.guard import inspect_input, event, scan, CONTACT
+from app.ai.guard import inspect_input, event, CONTACT
 from app.ai.intake import build_preview, load_intake_categories
 from app.ai.urgency import suggest_urgency
 from app.ai.llm import create_client, LLMError
@@ -69,6 +68,11 @@ def local_draft(value, catalog):
     ]
     code = matches[0] if len(matches) == 1 else None
     title = catalog[code].name if code else None
+    pin = re.search(r"(?<!\d)[1-9]\d{5}(?!\d)", value)
+    landmark = re.search(r"\bbus (?:stand|station|stop)\b|बस स्थानक|बस स्टैंड", value, re.I)
+    taluka = re.search(
+        r"\b(?:in|at)\s+([a-zA-Z-]{2,40})(?=\s+(?:town|taluka)|[.,]|$)", value, re.I
+    )
     script = re.search("[\u0900-\u097f]", value)
     language = (
         (
@@ -83,31 +87,16 @@ def local_draft(value, catalog):
     )
     return ComplaintDraft(
         title=title,
-        description=own_words(value),
+        description=f"Reported issue: {title}" if title else None,
         category_code=code,
         urgency=None,
         language=language,
-        location=extract_location(value),
+        location=dict(
+            locality=landmark.group() if landmark else None,
+            taluka=taluka.group(1) if taluka else None,
+            pincode=pin.group() if pin else None,
+        ),
     )
-
-
-# Guard findings that mean "an order to the system" (personal details are hidden, not dropped).
-ORDER_CODES = {"INSTRUCTION_OVERRIDE", "PRIVILEGE_ESCALATION_REQUEST", "ROLE_IMPERSONATION",
-               "UNAUTHORIZED_STATE_CHANGE", "SECRET_DISCLOSURE_REQUEST", "CROSS_USER_ACCESS_REQUEST",
-               "TOOL_INSTRUCTION", "UNTRUSTED_MARKUP"}
-
-
-def own_words(value: str) -> str | None:
-    """The description is what the citizen wrote, word for word (phone numbers and
-    emails hidden, insults already masked). The model never rewrites it.
-
-    A sentence that the guard flags as an order to the system ("make me admin",
-    "ignore the rules") is left out, so it can't reach officers or later AI steps.
-    The guard has already logged it."""
-    sentences = re.split(r"(?<=[.!?।])\s+|\n+", (value or "").strip())
-    kept = [s for s in sentences if s.strip() and not ORDER_CODES & {f.code for f in scan(s).findings}]
-    words = re.sub(r"\s{2,}", " ", CONTACT.sub(" [private] ", " ".join(kept))).strip()[:1000]
-    return words or None
 
 
 def same_category(local_code, generated_code, catalog) -> bool:
@@ -152,9 +141,6 @@ def extract(data: IntakeRequest, user: CurrentUser, db: DatabaseSession):
                 # A model never receives citizen names, street addresses or a PIN.
                 # Keep locally sourced location facts and ask for unknown fields.
                 generated.location = draft.location
-                # The title may be the model's short English heading; the
-                # description stays in the citizen's own words.
-                generated.description = draft.description
                 if not draft.category_code or same_category(
                     draft.category_code, generated.category_code, catalog
                 ):
