@@ -230,9 +230,10 @@ class StatusUpdate(BaseModel):
 
     status: ComplaintStatus
 
+    # Any non-empty note (decided 30 Dec: "Fixed" is a valid note).
     resolution_note: str | None = Field(
         default=None,
-        min_length=10,
+        min_length=1,
         max_length=1000
     )
 
@@ -242,7 +243,8 @@ class StatusUpdate(BaseModel):
         if value is None:
             return None
         result = transcribe(value)
-        if not 10 <= len(result) <= 1000:
+        # Any non-empty note (decided 30 Dec: "Fixed" is a valid note).
+        if not 1 <= len(result.strip()) <= 1000:
             raise ValueError("Check resolution note length")
         return result
 

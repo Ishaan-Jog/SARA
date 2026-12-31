@@ -11,6 +11,7 @@ import { TasksPanel } from "../../components/TasksPanel";
 import { EscalationPanel } from "../../components/EscalationPanel";
 import { EvidencePanel } from "../../components/Evidence";
 import { FollowupPanel, PolicyPanel } from "../../components/CaseExtras";
+import { DecisionReceipt } from "../../components/DecisionReceipt";
 import { Badge, Button, ErrorNote, QueueBadge, Spinner, StatusBadge, inputClass, useLoad } from "../../components/ui";
 
 const TRANSITIONS: Record<ComplaintStatus, ComplaintStatus[]> = {
@@ -173,6 +174,9 @@ function CaseView({ complaint: c, analysis: a, audit, onChange }: { complaint: C
             <EscalationPanel complaintId={c.id} onEscalated={onChange} />
           </li>
           <li>
+            <DecisionReceipt complaintId={c.id} />
+          </li>
+          <li>
             <AuditTrail ai={a.ai_audit} human={audit} />
           </li>
         </ol>
@@ -272,13 +276,13 @@ function StatusActions({ complaint: c, onChange }: { complaint: Complaint; onCha
         <div className="mt-3 space-y-3">
           {next.includes("Resolved") && (
             <label className="block">
-              <span className="text-sm font-medium">What was done (shown to the citizen, at least 10 characters)</span>
+              <span className="text-sm font-medium">What was done (shown to the citizen)</span>
               <textarea className={`${inputClass} mt-1`} rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
             </label>
           )}
           <div className="flex flex-wrap gap-2">
             {next.map((s) => (
-              <Button key={s} busy={busy === s} disabled={s === "Resolved" && note.trim().length < 10} onClick={() => move(s)}>Mark {s.toLowerCase()}</Button>
+              <Button key={s} busy={busy === s} disabled={s === "Resolved" && !note.trim()} onClick={() => move(s)}>Mark {s.toLowerCase()}</Button>
             ))}
           </div>
           {user?.role === "officer" && <p className="flex items-center gap-1.5 text-sm text-muted"><ShieldAlert className="size-3.5" aria-hidden />AI never closes or rejects a case. Changes are recorded under your name.</p>}

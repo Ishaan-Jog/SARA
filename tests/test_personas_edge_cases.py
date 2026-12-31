@@ -489,3 +489,14 @@ def test_long_complaint_is_not_restricted_just_for_its_length(test_env):
 def test_secrets_restrict_but_contact_details_do_not(words, restricted):
     from app.ai.guard import restricts
     assert restricts(words) is restricted
+
+
+@pytest.mark.parametrize("note", ["Fixed", "Done", "ठीक केले"])
+def test_officer_can_resolve_with_a_short_note(test_env, note):
+    client, _ = test_env
+    citizen = register_citizen(client, "short_note_case")
+    officer = login(client, "test_water")
+    cid = complaint(client, citizen, "Pipe leaking near the bus stand").json()["id"]
+    client.patch(f"/complaints/{cid}/status", headers=officer, json={"status": "In Progress"})
+    done = client.patch(f"/complaints/{cid}/status", headers=officer, json={"status": "Resolved", "resolution_note": note})
+    assert done.status_code == 200, done.text
