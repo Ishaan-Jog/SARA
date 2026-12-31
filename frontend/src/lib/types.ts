@@ -603,3 +603,14 @@ export interface PolicyQuestion {
   max?: number;
   error?: string | null;
 }
+
+/** One place on the admin impact map: complaint counts only. */
+export interface MapPlace {
+  taluka: string;
+  locality: string;
+  total: number;
+  open: number;
+  live: number;
+  history: number;
+  categories: { name: string; count: number }[];
+}

@@ -41,8 +41,7 @@ import type {
   Transcription,
   User,
   ContactFields,
-  WebhookRow,
-} from "./types";
+  WebhookRow, MapPlace } from "./types";
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") || "http://127.0.0.1:8000";
 const TOKEN_KEY = "sara.token";
@@ -287,6 +286,8 @@ export const api = {
     request<{ escalated_count: number; escalations: EscalationEvent[] }>("/escalations/sweep", { method: "POST", json: payload })
       .then((r) => r.escalations),
   // extension 06: recurring hotspots
+  // Admin impact map: every complaint counted per place (counts only, no personal data).
+  mapPoints: (include_history = true) => request<{ places: MapPlace[]; total: number }>(`/hotspots/map-points?include_history=${include_history}`),
   hotspots: (params: { lookback_days?: number; include_single?: boolean; include_unrepaired?: boolean; include_history?: boolean; as_of?: string; taluka?: string; locality?: string }) =>
     request<HotspotList>(`/hotspots${q(params)}`),
   complaintHotspot: (complaintId: number) =>
