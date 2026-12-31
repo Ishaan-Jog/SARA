@@ -1,6 +1,3 @@
-from io import BytesIO
-
-from PIL import Image
 from sqlalchemy import text
 
 from tests.test_api import TEST_PASSWORD, login, register_citizen, submit_complaint, test_env  # noqa: F401
@@ -35,53 +32,11 @@ def test_registration_and_edit(test_env):
     assert client.get("/auth/me", headers=other).json()["username"] == "profile_other"
 
 
-def test_photo_is_private_and_reencoded(test_env):
-    import base64
+def test_profile_photo_routes_are_removed(test_env):
     client, _ = test_env
     owner = login(client, "test_water")
-    other = login(client, "test_admin")
-    route = "/auth/me/photo"
-    buf = BytesIO()
-    Image.new("RGB", (512, 256), "blue").save(buf, "PNG")
-    saved = client.put(route, headers=owner, files={"file": ("pic.png", buf.getvalue())})
-    assert saved.status_code == 200
-    image = Image.open(BytesIO(base64.b64decode(saved.json()["photo"].split(",")[1])))
-    assert image.format == "JPEG" and image.size == (384, 192) and not image.getexif()
-    noise = BytesIO()
-    Image.effect_noise((240, 240), 80).convert("RGB").save(noise, "PNG")
-    png = noise.getvalue()
-    assert 145_000 <= len(png) <= 155_000
-    large = client.put(route, headers=owner, files={"file": ("profile.png", png, "image/png")})
-    assert large.status_code == 200, large.text
-    image = Image.open(BytesIO(base64.b64decode(large.json()["photo"].split(",")[1])))
-    assert image.format == "JPEG" and image.size == (240, 240)
-    for image_format, mime in (("JPEG", "image/jpeg"), ("WEBP", "image/webp")):
-        source = BytesIO()
-        Image.new("RGB", (80, 60), "green").save(source, image_format)
-        response = client.put(route, headers=owner,
-                              files={"file": (f"profile.{image_format.lower()}", source.getvalue(), mime)})
-        assert response.status_code == 200, response.text
-        image = Image.open(BytesIO(base64.b64decode(response.json()["photo"].split(",")[1])))
-        assert image.format == "JPEG" and image.size == (80, 60)
-    large = client.put(route, headers=owner, files={"file": ("profile.png", png, "image/png")})
-    assert large.status_code == 200
-
-    assert client.get(route, headers=other).json()["photo"] is None
-    oversized_pixels = BytesIO()
-    Image.new("RGB", (4001, 4000), "white").save(oversized_pixels, "PNG", optimize=True)
-    assert len(oversized_pixels.getvalue()) < 3 * 1024 * 1024
-    animated = BytesIO()
-    frames = [Image.new("RGB", (16, 16), color) for color in ("red", "blue")]
-    frames[0].save(animated, "WEBP", save_all=True, append_images=frames[1:], duration=100, loop=0)
-    for body, code in (
-        (b"", 422), (b"not an image", 422), (b"<svg/>", 422),
-        (oversized_pixels.getvalue(), 422), (animated.getvalue(), 422),
-        (b"x" * (3 * 1024 * 1024 + 1), 413),
-    ):
-        assert client.put(route, headers=owner, files={"file": ("fake.jpg", body)}).status_code == code
-    assert client.get(route, headers=owner).json() == large.json()
-    assert client.delete(route, headers=owner).status_code == 200
-    assert client.get(route, headers=owner).json()["photo"] is None
+    for method in ("GET", "PUT", "DELETE"):
+        assert client.request(method, "/auth/me/photo", headers=owner).status_code == 404
 
 
 def test_contacts_only_admin_list_and_detail(test_env):

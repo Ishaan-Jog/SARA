@@ -127,12 +127,6 @@ export const api = {
     request<User>("/auth/register", { method: "POST", json: { username, password, preferred_language, ...contact } }),
   updateProfile: (data: ContactFields & { username: string }) =>
     request<User>("/auth/me", { method: "PATCH", json: data }),
-  photo: () => request<{photo: string | null}>("/auth/me/photo"),
-  setPhoto: (file: File | null) => {
-    const body = new FormData();
-    if (file) body.append("file", file);
-    return request<{photo: string | null}>("/auth/me/photo", file ? {method: "PUT", body} : {method: "DELETE"});
-  },
   updateLanguage: (preferred_language: User["preferred_language"]) =>
     request<User>("/auth/me", { method: "PATCH", json: { preferred_language } }),
   transcribeFields: (fields: Partial<Record<"title" | "locality" | "taluka", string>>) =>

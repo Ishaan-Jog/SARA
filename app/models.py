@@ -46,7 +46,6 @@ class User(Base):
     name: Mapped[str | None] = mapped_column(String(120))
     phone: Mapped[str | None] = mapped_column(String(16))
     email: Mapped[str | None] = mapped_column(String(254))
-    profile_photo: Mapped[bytes | None] = mapped_column(deferred=True)
     preferred_language: Mapped[str] = mapped_column(String(2), server_default=text("'en'"))
 
     password_hash: Mapped[str] = mapped_column(Text)
