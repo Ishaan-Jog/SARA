@@ -241,6 +241,26 @@ const en = {
   a11y_sr_unsupported: "Not supported in this browser",
   a11y_sr_active: "Active",
   a11y_skip_content: "Skip to content",
+  nav_status: "View Status",
+  status_title: "View Status",
+  status_subtitle: "Track a grievance using its registration number and the security code below. No sign-in required.",
+  status_mandatory_note: "Fields marked with * are mandatory.",
+  status_reg_label: "Registration number",
+  status_reg_placeholder: "e.g. SARA-2026-K7M4P9",
+  status_captcha_label: "Security Verification",
+  status_captcha_loading: "Loading security verification…",
+  status_recaptcha_required: "Please complete the security check before proceeding.",
+  status_recaptcha_error: "Could not load security verification. Please refresh the page and try again.",
+  status_proceed: "Proceed",
+  status_track_another: "Track another grievance",
+  status_category: "Category",
+  status_department: "Department",
+  status_created: "Date filed",
+  status_updated: "Last updated",
+  status_timeline: "Status timeline",
+  status_reg_number: "Registration number",
+  status_view_public: "View public status",
+  status_signin_link: "Check grievance status without signing in",
 };
 
 type Dict = typeof en;
@@ -477,6 +497,26 @@ const hi: Dict = {
   a11y_sr_unsupported: "इस ब्राउज़र में उपलब्ध नहीं",
   a11y_sr_active: "सक्रिय",
   a11y_skip_content: "मुख्य सामग्री पर जाएँ",
+  nav_status: "स्थिति देखें",
+  status_title: "स्थिति देखें",
+  status_subtitle: "पंजीकरण क्रमांक और सुरक्षा कोड डालकर अपनी शिकायत की स्थिति देखें। साइन इन ज़रूरी नहीं है।",
+  status_mandatory_note: "* से चिह्नित फ़ील्ड अनिवार्य हैं।",
+  status_reg_label: "पंजीकरण क्रमांक",
+  status_reg_placeholder: "उदा. SARA-2026-K7M4P9",
+  status_captcha_label: "सुरक्षा सत्यापन",
+  status_captcha_loading: "सुरक्षा सत्यापन लोड हो रहा है…",
+  status_recaptcha_required: "आगे बढ़ने से पहले कृपया सुरक्षा सत्यापन पूरा करें।",
+  status_recaptcha_error: "सुरक्षा सत्यापन लोड नहीं हो सका। कृपया पेज रीफ़्रेश करके फिर प्रयास करें।",
+  status_proceed: "आगे बढ़ें",
+  status_track_another: "दूसरी शिकायत देखें",
+  status_category: "श्रेणी",
+  status_department: "विभाग",
+  status_created: "दर्ज करने की तिथि",
+  status_updated: "अंतिम अपडेट",
+  status_timeline: "स्थिति समयरेखा",
+  status_reg_number: "पंजीकरण क्रमांक",
+  status_view_public: "सार्वजनिक स्थिति देखें",
+  status_signin_link: "साइन इन किए बिना शिकायत की स्थिति देखें",
 };
 
 const mr: Dict = {
@@ -711,6 +751,26 @@ const mr: Dict = {
   a11y_sr_unsupported: "या ब्राउझरमध्ये उपलब्ध नाही",
   a11y_sr_active: "सुरू",
   a11y_skip_content: "मुख्य मजकुराकडे जा",
+  nav_status: "स्थिती पहा",
+  status_title: "स्थिती पहा",
+  status_subtitle: "नोंदणी क्रमांक आणि सुरक्षा कोड वापरून तक्रारीची स्थिती पहा. साइन इन आवश्यक नाही.",
+  status_mandatory_note: "* ने चिन्हांकित रकाने अनिवार्य आहेत.",
+  status_reg_label: "नोंदणी क्रमांक",
+  status_reg_placeholder: "उदा. SARA-2026-K7M4P9",
+  status_captcha_label: "सुरक्षा पडताळणी",
+  status_captcha_loading: "सुरक्षा पडताळणी लोड होत आहे…",
+  status_recaptcha_required: "पुढे जाण्यापूर्वी कृपया सुरक्षा पडताळणी पूर्ण करा.",
+  status_recaptcha_error: "सुरक्षा पडताळणी लोड होऊ शकली नाही. कृपया पेज रिफ्रेश करून पुन्हा प्रयत्न करा.",
+  status_proceed: "पुढे जा",
+  status_track_another: "दुसरी तक्रार पहा",
+  status_category: "प्रकार",
+  status_department: "विभाग",
+  status_created: "नोंदणीची तारीख",
+  status_updated: "शेवटचा बदल",
+  status_timeline: "स्थिती टाइमलाइन",
+  status_reg_number: "नोंदणी क्रमांक",
+  status_view_public: "सार्वजनिक स्थिती पहा",
+  status_signin_link: "साइन इन न करता तक्रारीची स्थिती पहा",
 };
 
 const DICTS: Record<Lang, Dict> = { en, hi, mr };
@@ -742,9 +802,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     document.documentElement.lang = lang;
   }, [lang]);
   const value: I18n = {
-    lang, setLang, t: (k) => DICTS[lang][k],
-    tIn: (k, language) => DICTS[language][k],
-    status: (s) => STATUS[lang][s],
+    lang,
+    setLang,
+    t: (k) => DICTS[lang]?.[k] ?? DICTS.en[k] ?? String(k),
+    tIn: (k, language) => DICTS[language]?.[k] ?? DICTS.en[k] ?? String(k),
+    status: (s) => STATUS[lang]?.[s] ?? STATUS.en[s] ?? s,
   };
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

@@ -207,6 +207,7 @@ class CitizenContact(BaseModel):
 class ComplaintResponse(ComplaintBase):
     citizen: CitizenContact | None = Field(default=None, exclude_if=lambda v: v is None)
     id: int
+    registration_number: str
     category_code: str | None
     department: str
     status: ComplaintStatus

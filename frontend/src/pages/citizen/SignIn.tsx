@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button, ErrorNote, Field, inputClass } from "../../components/ui";
 import { ApiError } from "../../lib/api";
 import type { ContactFields } from "../../lib/types";
@@ -69,6 +69,11 @@ export function SignIn() {
       <button className="mt-5 font-semibold text-primary hover:underline" onClick={() => { setMode(mode === "signin" ? "register" : "signin"); setError(null); }}>
         {mode === "signin" ? t("to_register") : t("to_signin")}
       </button>
+      <div className="mt-6 border-t border-line pt-5 text-sm">
+        <Link to="/status" className="font-semibold text-primary hover:underline">
+          {t("status_signin_link")} →
+        </Link>
+      </div>
     </div>
   );
 }

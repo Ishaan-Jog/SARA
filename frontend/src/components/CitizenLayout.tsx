@@ -60,6 +60,7 @@ export function CitizenLayout() {
           <nav aria-label="Main" className="hidden flex-1 items-center gap-1 lg:flex">
             {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end} className={linkClass}>{l.label}</NavLink>)}
           </nav>
+          <div className="ml-auto hidden items-center gap-3 md:flex">
           <div className="ml-auto hidden items-center gap-2.5 lg:flex">
             {!user && <LanguagePicker />}
             <ThemeToggle />

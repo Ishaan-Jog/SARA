@@ -575,17 +575,19 @@ function EditForm({ details, categories, onSave, onCancel }: {
 function Success({ complaint, categoryName, onAnother }: { complaint: Complaint; categoryName: string; onAnother: () => void }) {
   const { t, lang, status } = useI18n();
   const [copied, setCopied] = useState(false);
+  const trackingId = complaint.registration_number || `#${complaint.id}`;
+  const copyValue = complaint.registration_number || String(complaint.id);
   return (
     <div className="mx-auto max-w-xl px-4 py-14">
       <div className="rounded-[var(--radius-panel)] border border-line bg-white p-7">
         <span className="flex size-12 items-center justify-center rounded-full bg-success-soft text-success"><Check className="size-6" aria-hidden /></span>
         <h1 className="mt-4 text-2xl font-bold text-navy" tabIndex={-1} ref={(el) => el?.focus()}>{t("success_title")}</h1>
         <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-3">
-          <dt className="text-muted">{t("success_id")}</dt>
-          <dd className="flex items-center gap-3">
-            <span className="text-2xl font-bold tabular-nums text-navy">#{complaint.id}</span>
+          <dt className="text-muted">{complaint.registration_number ? t("status_reg_number") : t("success_id")}</dt>
+          <dd className="flex flex-wrap items-center gap-3">
+            <span className="font-mono text-2xl font-bold tracking-wide text-navy">{trackingId}</span>
             <button className="inline-flex items-center gap-1 whitespace-nowrap text-sm font-semibold text-primary hover:underline"
-              onClick={() => { void navigator.clipboard?.writeText(String(complaint.id)); setCopied(true); }}>
+              onClick={() => { void navigator.clipboard?.writeText(copyValue); setCopied(true); }}>
               {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}{copied ? t("copied") : t("copy_id")}
             </button>
           </dd>
@@ -596,6 +598,11 @@ function Success({ complaint, categoryName, onAnother }: { complaint: Complaint;
         </dl>
         <div className="mt-7 flex flex-wrap gap-3">
           <Link to={`/my/${complaint.id}`} className="inline-flex h-11 items-center rounded-lg bg-primary px-5 font-semibold text-white hover:bg-primary-dark">{t("track")}</Link>
+          {complaint.registration_number && (
+            <Link to={`/status?reg=${encodeURIComponent(complaint.registration_number)}`} className="inline-flex h-11 items-center rounded-lg border border-line bg-white px-4 font-semibold text-primary hover:border-primary hover:bg-sky">
+              {t("status_view_public")}
+            </Link>
+          )}
           <Button variant="secondary" onClick={onAnother}>{t("report_another")}</Button>
         </div>
       </div>
