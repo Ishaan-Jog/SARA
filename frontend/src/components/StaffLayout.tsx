@@ -51,7 +51,6 @@ export function StaffLayout() {
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[15.5rem_1fr]">
-      <a href="#staff-main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-ink">Skip to content</a>
       <a href="#staff-main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2">{t("skip_content")}</a>
       <aside className="hidden flex-col bg-navy px-3 py-5 lg:flex">
         <Link to="/staff" className="mb-6 px-3"><Logo light /></Link>
@@ -69,21 +68,15 @@ export function StaffLayout() {
       </aside>
 
       <header className="flex h-14 items-center gap-2 bg-navy px-3 lg:hidden">
-        <button aria-label="Menu" aria-expanded={open} className="text-white" onClick={() => setOpen(!open)}>
+        <button aria-label={t("menu")} aria-expanded={open} className="text-white" onClick={() => setOpen(!open)}>
           {open ? <X className="size-6" /> : <Menu className="size-6" />}
         </button>
         <Logo light />
         <div className="ml-auto flex items-center gap-1.5">
           <ThemeToggle light />
           <AccessibilityMenu light />
-          <span className="hidden text-sm text-white/80 sm:inline">{user?.username}</span>
+          <Link to="/profile" className="text-sm text-white">{t("profile")}</Link>
         </div>
-      <header className="flex h-14 items-center gap-3 bg-navy px-4 lg:hidden">
-        <button aria-label={t("menu")} aria-expanded={open} className="text-white" onClick={() => setOpen(!open)}>
-          {open ? <X className="size-6" /> : <Menu className="size-6" />}
-        </button>
-        <Logo light />
-        <Link to="/profile" className="ml-auto text-sm text-white">{t("profile")}</Link>
       </header>
       {open && (
         <div className="bg-navy px-3 pb-4 lg:hidden">
@@ -103,11 +96,6 @@ export function StaffLayout() {
           </Suspense>
         </main>
       </div>
-      <main id="staff-main" className="min-w-0 px-4 py-6 sm:px-8">
-        <Suspense fallback={<p className="py-8 text-muted">{t("loading")}</p>}>
-          <Outlet />
-        </Suspense>
-      </main>
     </div>
   );
 }

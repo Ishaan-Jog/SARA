@@ -53,7 +53,6 @@ export function CitizenLayout() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-ink">{t("a11y_skip_content")}</a>
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2">{t("skip_content")}</a>
       <header className="border-b border-line bg-white">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
@@ -65,8 +64,6 @@ export function CitizenLayout() {
             <LanguagePicker />
             <ThemeToggle />
             <AccessibilityMenu />
-          <div className="ml-auto hidden items-center gap-3 md:flex">
-            {!user && <LanguagePicker />}
             {isStaff(user) && <Link to="/staff" className="text-sm font-medium text-primary hover:underline">{t("nav_staff")}</Link>}
             {user ? (
               <div className="flex items-center gap-3">
@@ -78,15 +75,13 @@ export function CitizenLayout() {
             )}
           </div>
           <div className="ml-auto flex items-center gap-1.5 md:hidden">
+            {!user && <LanguagePicker compact />}
             <ThemeToggle />
             <AccessibilityMenu />
-            <button className="rounded-md p-2" aria-expanded={open} aria-controls="mobile-nav" aria-label="Menu" onClick={() => setOpen(!open)}>
+            <button className="rounded-md p-2" aria-expanded={open} aria-controls="mobile-nav" aria-label={t("menu")} onClick={() => setOpen(!open)}>
               {open ? <X className="size-6" /> : <Menu className="size-6" />}
             </button>
           </div>
-          <button className="ml-auto rounded-md p-2 md:hidden" aria-expanded={open} aria-controls="mobile-nav" aria-label={t("menu")} onClick={() => setOpen(!open)}>
-            {open ? <X className="size-6" /> : <Menu className="size-6" />}
-          </button>
         </div>
         {open && (
           <nav id="mobile-nav" aria-label="Main" className="space-y-1 border-t border-line px-4 py-3 md:hidden" onClick={() => setOpen(false)}>
