@@ -75,6 +75,7 @@ export function CitizenLayout() {
             )}
           </div>
           <div className="ml-auto flex items-center gap-1.5 md:hidden">
+            {!user && <LanguagePicker compact />}
             <ThemeToggle />
             <AccessibilityMenu />
             <button className="rounded-md p-2" aria-expanded={open} aria-controls="mobile-nav" aria-label={t("menu")} onClick={() => setOpen(!open)}>

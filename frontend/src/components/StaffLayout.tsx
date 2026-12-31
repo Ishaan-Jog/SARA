@@ -51,7 +51,6 @@ export function StaffLayout() {
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[15.5rem_1fr]">
-      <a href="#staff-main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-ink">Skip to content</a>
       <a href="#staff-main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2">{t("skip_content")}</a>
       <aside className="hidden flex-col bg-navy px-3 py-5 lg:flex">
         <Link to="/staff" className="mb-6 px-3"><Logo light /></Link>

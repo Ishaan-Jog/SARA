@@ -5,34 +5,37 @@ import { ContactInputs } from "../components/ContactInputs";
 import { Button, ErrorNote, Field, inputClass } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { useI18n } from "../lib/i18n";
+import { useI18n, type TKey } from "../lib/i18n";
 import type { ContactFields } from "../lib/types";
 
 function Picture() {
   const { t } = useI18n();
   const [photo, setPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<TKey | null>(null);
   const [saved, setSaved] = useState(false);
   const file = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let active = true;
     api.photo().then(data => { if (active) setPhoto(data.photo); })
-      .catch(() => { if (active) setFailed(true); })
+      .catch(() => { if (active) setFailure("photo_error"); })
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
   }, []);
 
   async function update(next: File | null) {
     setSaved(false);
-    setFailed(false);
-    if (next && next.size > 3 * 1024 * 1024) return setFailed(true);
+    setFailure(null);
+    if (next && next.size > 3 * 1024 * 1024) return setFailure("photo_too_large");
     setBusy(true);
     try {
       setPhoto((await api.setPhoto(next)).photo);
       setSaved(true);
-    } catch { setFailed(true); }
+    } catch (err) {
+      setFailure(err instanceof ApiError && err.status === 413 ? "photo_too_large"
+        : err instanceof ApiError && err.status === 422 ? "photo_invalid" : "photo_error");
+    }
     finally { setBusy(false); }
   }
 
@@ -52,7 +55,7 @@ function Picture() {
       {photo && <Button variant="ghost" disabled={busy} onClick={() => update(null)}>{t("remove_photo")}</Button>}
     </div>
     <p className="text-sm text-muted">{t("photo_hint")}</p>
-    {failed && <ErrorNote message={t("photo_error")} />}
+    {failure && <ErrorNote message={t(failure)} />}
     <p role="status">{saved && t("photo_saved")}</p>
   </section>;
 }

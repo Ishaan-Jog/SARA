@@ -80,6 +80,12 @@ test("Chrome → FastAPI → PostgreSQL, known and skipped PIN", {timeout:120000
   const png = await page.evaluate(() => document.createElement("canvas").toDataURL("image/png").split(",")[1]);
   await page.locator('main input[type=file]').setInputFiles({name:"test.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
   await page.getByRole("img",{name:"Profile picture"}).waitFor();
+  await page.locator('main input[type=file]').setInputFiles({name:"invalid.svg",mimeType:"image/svg+xml",buffer:Buffer.from("<svg/>")});
+  await page.getByText("Choose a still JPEG, PNG or WebP image no larger than 16 megapixels.",{exact:true}).waitFor();
+  await page.locator('main input[type=file]').setInputFiles({
+    name:"large.png",mimeType:"image/png",buffer:Buffer.alloc(3*1024*1024+1)
+  });
+  await page.getByText("This image is larger than the 3 MB limit.",{exact:true}).waitFor();
   await page.reload();
   await page.getByRole("img",{name:"Profile picture"}).waitFor();
   await click("Remove photo");
