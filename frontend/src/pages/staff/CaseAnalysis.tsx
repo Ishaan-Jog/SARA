@@ -10,7 +10,6 @@ import { TasksPanel } from "../../components/TasksPanel";
 import { EscalationPanel } from "../../components/EscalationPanel";
 import { EvidencePanel } from "../../components/Evidence";
 import { FollowupPanel, PolicyPanel } from "../../components/CaseExtras";
-import { DecisionReceipt } from "../../components/DecisionReceipt";
 import { Badge, Button, ErrorNote, QueueBadge, Spinner, StatusBadge, inputClass, useLoad } from "../../components/ui";
 
 const TRANSITIONS: Record<ComplaintStatus, ComplaintStatus[]> = {
@@ -171,9 +170,6 @@ function CaseView({ complaint: c, analysis: a, audit, onChange }: { complaint: C
           <li>
             <TasksPanel complaintId={c.id} onTaskChange={onChange} />
             <EscalationPanel complaintId={c.id} onEscalated={onChange} />
-          </li>
-          <li>
-            <DecisionReceipt complaintId={c.id} />
           </li>
           <li>
             <AuditTrail ai={a.ai_audit} human={audit} />

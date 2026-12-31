@@ -12,7 +12,7 @@ from app import policy
 from app.ai.vector_store import calculate_source_hash, prepare_complaint_text
 from app.orchestration import actions, jobs
 from app.schemas import (
-    CitizenContact,
+    CitizenContact, ComplaintResponse,
     ComplaintCreate,
     ComplaintStatus,
     StatusUpdate,

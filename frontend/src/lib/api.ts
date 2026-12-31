@@ -40,6 +40,7 @@ import type {
   TaskStatus,
   Transcription,
   User,
+  ContactFields,
   WebhookRow,
 } from "./types";
 
@@ -122,8 +123,16 @@ export const api = {
   // auth
   login: (username: string, password: string) =>
     request<{ access_token: string }>("/auth/login", { method: "POST", json: { username, password } }),
-  register: (username: string, password: string, preferred_language: User["preferred_language"]) =>
-    request<User>("/auth/register", { method: "POST", json: { username, password, preferred_language } }),
+  register: (username: string, password: string, preferred_language: User["preferred_language"], contact: ContactFields) =>
+    request<User>("/auth/register", { method: "POST", json: { username, password, preferred_language, ...contact } }),
+  updateProfile: (data: ContactFields & { username: string }) =>
+    request<User>("/auth/me", { method: "PATCH", json: data }),
+  photo: () => request<{photo: string | null}>("/auth/me/photo"),
+  setPhoto: (file: File | null) => {
+    const body = new FormData();
+    if (file) body.append("file", file);
+    return request<{photo: string | null}>("/auth/me/photo", file ? {method: "PUT", body} : {method: "DELETE"});
+  },
   updateLanguage: (preferred_language: User["preferred_language"]) =>
     request<User>("/auth/me", { method: "PATCH", json: { preferred_language } }),
   transcribeFields: (fields: Partial<Record<"title" | "locality" | "taluka", string>>) =>
@@ -181,9 +190,6 @@ export const api = {
   updateStatus: (id: number, status: ComplaintStatus, resolution_note?: string) =>
     request<Complaint>(`/complaints/${id}/status`, { method: "PATCH", json: { status, resolution_note: resolution_note || null } }),
   auditLogs: (id: number) => request<AuditLog[]>(`/complaints/${id}/audit-logs`),
-  // AI decision receipt: built from stored agent outputs and audit records only.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  receipt: (id: number) => request<Record<string, any>>(`/complaints/${id}/receipt`),
   analysis: (id: number) => request<Analysis>(`/complaints/${id}/analysis`),
   escalateOverdue: () => request<unknown>("/complaints/escalate-overdue", { method: "POST" }),
 

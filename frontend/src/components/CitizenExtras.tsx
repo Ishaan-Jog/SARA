@@ -13,7 +13,7 @@ import { Button, inputClass, useLoad } from "./ui";
 export function PendingBanner() {
   const { t } = useI18n();
   const { user } = useAuth();
-  const { items, sent, busy, sendAll } = usePendingSubmissions(user?.role === "citizen" ? user.username : undefined);
+  const { items, sent, busy, sendAll } = usePendingSubmissions(user?.role === "citizen" ? "id:" + user.id : undefined);
   const onChat = useLocation().pathname === "/report"; // the chat shows its own waiting screen
   const waiting = onChat ? [] : items.filter((i) => !i.error);
   if (!waiting.length && !items.some((i) => i.error) && !sent.length) return null;

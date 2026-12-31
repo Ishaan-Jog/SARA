@@ -50,7 +50,7 @@ export function Report() {
   const nextId = useRef(1);
   const listEnd = useRef<HTMLLIElement>(null);
   // Extension 05: the unfinished report is saved on the server as the citizen talks.
-  const username = useAuth().user?.username ?? "citizen";
+  const queueOwner = "id:" + useAuth().user!.id;
   const [params, setParams] = useSearchParams();
   const [draftId, setDraftId] = useState<string | null>(null);
   const draftCreated = useRef(false);
@@ -306,15 +306,15 @@ export function Report() {
       draftId: draftId ?? newId(), key: newId(), title: payload.title, queuedAt: new Date().toISOString(), attempts: 0,
       payload: { ...snapshot(), ...payload, report_id: preview.report_id },
     };
-    addPending(username, item);
+    addPending(queueOwner, item);
     try {
-      setCreated(await sendPending(username, item));
+      setCreated(await sendPending(queueOwner, item));
       if (params.get("draft")) setParams({}, { replace: true });
     } catch (err) {
       if (isOffline(err)) {
         setQueued(item);
       } else {
-        removePending(username, item.draftId);
+        removePending(queueOwner, item.draftId);
         setSubmitError((err as Error).message);
       }
     } finally {
@@ -326,7 +326,7 @@ export function Report() {
     if (!queued) return;
     setRetrying(true);
     try {
-      const complaint = await sendPending(username, queued);
+      const complaint = await sendPending(queueOwner, queued);
       setQueued(null);
       setCreated(complaint);
     } catch (err) {

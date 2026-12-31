@@ -202,7 +202,7 @@ for (const mode of ["skip","offline","validation","edit"]) test("report "+mode, 
   }
   await page.getByText("#741",{exact:true}).waitFor();
   assert.equal(posts.length,["skip","edit"].includes(mode)?1:2);
-  assert.equal(await page.evaluate(()=>localStorage.getItem("sara.pending.qa")),"[]");
+  assert.equal(await page.evaluate(()=>localStorage.getItem("sara.pending.id:1")),"[]");
 });
 
 test("keyboard skip link and reduced motion", async t=>{

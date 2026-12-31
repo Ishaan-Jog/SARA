@@ -131,10 +131,3 @@ def get_audit_logs(
     return services.get_audit_history(
         db, complaint_id, user
     )
-
-
-@router.get("/{complaint_id}/receipt")
-def decision_receipt(db: DatabaseSession, user: CurrentUser, complaint_id: int = Path(gt=0)):
-    """AI Decision Receipt, built only from stored agent outputs and audit records."""
-    from app.receipt import build_receipt
-    return build_receipt(db, complaint_id, user)

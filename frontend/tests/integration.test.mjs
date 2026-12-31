@@ -51,6 +51,8 @@ test("Chrome → FastAPI → PostgreSQL, known and skipped PIN", {timeout:120000
   const click=name=>page.getByRole("button",{name,exact:true}).first().click();
   await click("New here? Create an account");
   await page.locator("#username").fill("qa_browser");
+  await page.locator("#full-name").fill("QA Citizen");
+  await page.locator("#phone").fill("9000000001");
   await page.locator("#password").fill("synthetic-test-only");
   const preferred = page.locator("#preferred-language");
   assert.equal(await preferred.evaluate(el => el.validity.valueMissing), true);
@@ -61,6 +63,13 @@ test("Chrome → FastAPI → PostgreSQL, known and skipped PIN", {timeout:120000
   await page.goto(base+"/profile");
   await page.locator("main select").selectOption("en");
   await page.locator("html[lang=en]").waitFor();
+  await page.locator("#full-name").fill("QA Profile");
+  await page.locator("#email").fill("profile@example.org");
+  await click("Save changes");
+  await page.getByText("Profile saved.").waitFor();
+  await page.reload();
+  assert.equal(await page.locator("#full-name").inputValue(),"QA Profile");
+  assert.equal(await page.locator("#email").inputValue(),"profile@example.org");
   const reports = [
     ["en","411033","Water pipeline leaking in Chinchwad, Pune, 411033.","Send","Moderate","Confirm and submit","Your grievance has been registered.","Track this complaint",null],
     ["en",null,"Water pipeline leaking near the bus stand in Bhokar town.","Send","Moderate","Confirm and submit","Your grievance has been registered.","Track this complaint",null],
