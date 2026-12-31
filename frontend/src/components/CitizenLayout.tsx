@@ -101,7 +101,7 @@ export function CitizenLayout() {
           </nav>
         )}
       </header>
-      <PendingBanner />
+      <PendingBanner key={user?.id ?? "guest"} />
       <main id="main" className="flex-1">
         <Outlet />
       </main>

@@ -1,14 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, getToken, setToken, setUnauthorizedHandler } from "./api";
 import { useI18n, type Lang } from "./i18n";
-import type { User } from "./types";
+import type { ContactFields, User } from "./types";
 
 interface AuthState {
   user: User | null;
   loading: boolean;
   signIn: (username: string, password: string) => Promise<User>;
+  updateProfile: (fields: ContactFields & { username: string }) => Promise<void>;
   updateLanguage: (lang: Lang) => Promise<void>;
-  register: (username: string, password: string, language: Lang) => Promise<User>;
+  register: (username: string, password: string, language: Lang, contact: ContactFields) => Promise<User>;
   signOut: () => void;
 }
 
@@ -27,6 +28,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateLanguage = useCallback(async (language: Lang) => {
     const token = getToken();
     const account = await api.updateLanguage(language);
+    if (token && getToken() === token) applyAccount(account);
+  }, [applyAccount]);
+
+  const updateProfile = useCallback(async (fields: ContactFields & {username: string}) => {
+    const token = getToken();
+    const account = await api.updateProfile(fields);
     if (token && getToken() === token) applyAccount(account);
   }, [applyAccount]);
 
@@ -54,12 +61,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return me;
   }, [applyAccount]);
 
-  const register = useCallback(async (username: string, password: string, language: Lang) => {
-    await api.register(username, password, language);
+  const register = useCallback(async (username: string, password: string, language: Lang, contact: ContactFields) => {
+    await api.register(username, password, language, contact);
     return signIn(username, password);
   }, [signIn]);
 
-  const value = useMemo(() => ({ user, loading, signIn, register, updateLanguage, signOut }), [user, loading, signIn, register, updateLanguage, signOut]);
+  const value = useMemo(() => ({ user, loading, signIn, register, updateLanguage, updateProfile, signOut }), [user, loading, signIn, register, updateLanguage, updateProfile, signOut]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

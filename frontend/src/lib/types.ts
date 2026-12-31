@@ -5,7 +5,16 @@ export type ComplaintStatus = "Pending" | "Assigned" | "In Progress" | "Resolved
 export type Queue = "ROUTINE" | "HUMAN_REVIEW" | "RESTRICTED_REVIEW";
 export type Language = "english" | "marathi" | "hindi" | "mixed" | "unknown";
 
+export interface ContactFields {
+  name: string;
+  phone: string;
+  email: string | null;
+}
+
 export interface User {
+  name: string | null;
+  phone: string | null;
+  email: string | null;
   preferred_language: import("./i18n").Lang;
   id: number;
   username: string;
@@ -45,6 +54,7 @@ export interface ComplaintCreate {
 }
 
 export interface Complaint {
+  citizen?: Pick<User, "id" | "name" | "phone">;
   id: number;
   title: string;
   description: string;

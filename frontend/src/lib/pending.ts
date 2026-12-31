@@ -8,7 +8,7 @@
  * returns the same complaint: one grievance, one reference number.
  */
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError } from "./api";
+import { api, ApiError, getToken } from "./api";
 import type { Complaint } from "./types";
 
 export interface PendingSubmission {
@@ -100,10 +100,27 @@ export async function sendPending(user: string, item: PendingSubmission): Promis
 }
 
 /** Watches this user's waiting submissions and retries them when the device is online. */
-export function usePendingSubmissions(user: string | undefined) {
+export function usePendingSubmissions(user: string | undefined, legacyName?: string) {
   const [items, setItems] = useState<PendingSubmission[]>(() => (user ? listPending(user) : []));
   const [sent, setSent] = useState<Complaint[]>([]);
   const [busy, setBusy] = useState(false);
+
+  // A previous username may belong to another account now. Recover old queued
+  // submissions only when the signed-in account owns the corresponding draft.
+  useEffect(() => {
+    if (!user || !legacyName || !listPending(legacyName).length) return;
+    let active = true;
+    api.drafts().then(drafts => {
+      if (!active) return;
+      const owned = new Set(drafts.map(draft => draft.id));
+      for (const item of listPending(legacyName)) {
+        if (!owned.has(item.draftId)) continue;
+        if (!listPending(user).some(p => p.draftId === item.draftId)) addPending(user, item);
+        if (listPending(user).some(p => p.draftId === item.draftId)) removePending(legacyName, item.draftId);
+      }
+    }).catch(() => { /* Leave unverified items on this device. */ });
+    return () => { active = false; };
+  }, [user, legacyName]);
 
   const refresh = useCallback(() => setItems(user ? listPending(user) : []), [user]);
 
@@ -112,7 +129,9 @@ export function usePendingSubmissions(user: string | undefined) {
     const waiting = listPending(user).filter((p) => !p.error);
     if (!waiting.length) return;
     setBusy(true);
+    const token = getToken();
     for (const item of waiting) {
+      if (!token || getToken() !== token) break;
       try {
         const complaint = await sendPending(user, item);
         setSent((s) => [...s, complaint]);
