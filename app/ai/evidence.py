@@ -25,8 +25,12 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from PIL.ExifTags import IFD
 
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+# A small file can still decode into a gigantic image (a "decompression bomb").
+MAX_PIXELS = 50_000_000      # largest normal phone photo
+MAX_SIDE = 12_000            # pixels on the longest side
 STORED_MAX_SIDE = 1600
 ACCEPTED_FORMATS = {"JPEG", "PNG", "WEBP", "MPO"}
+PIL_FORMATS = ("JPEG", "PNG", "WEBP")  # the only decoders Pillow may try (MPO opens via JPEG)
 IST = timezone(timedelta(hours=5, minutes=30))  # EXIF times rarely carry a zone; the district is in IST
 
 # Thresholds (bits differing out of 64). Calibrated on the bundled samples; see tests.
@@ -175,12 +179,21 @@ def analyse(data: bytes) -> Facts:
     if len(data) > MAX_UPLOAD_BYTES:
         raise EvidenceRejected("The photo is larger than 8 MB.")
     try:
-        image = Image.open(io.BytesIO(data))
+        # Only the photo decoders SARA accepts ever run (no TIFF, PSD, ...), and the
+        # size is checked from the header before any pixel is decoded.
+        image = Image.open(io.BytesIO(data), formats=PIL_FORMATS)
+        if image.format not in ACCEPTED_FORMATS:
+            raise EvidenceRejected("Use a JPEG, PNG or WebP photo.")
+        width, height = image.size
+        if width * height > MAX_PIXELS or max(width, height) > MAX_SIDE:
+            raise EvidenceRejected("The photo is too large. Use a normal phone photo (up to 50 megapixels).")
         image.load()
-    except (UnidentifiedImageError, OSError) as exc:
+    except EvidenceRejected:
+        raise
+    except Image.DecompressionBombError as exc:
+        raise EvidenceRejected("The photo is too large. Use a normal phone photo (up to 50 megapixels).") from exc
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError, KeyError) as exc:
         raise EvidenceRejected("This file is not a readable photo. Use JPEG, PNG or WebP.") from exc
-    if image.format not in ACCEPTED_FORMATS:
-        raise EvidenceRejected("Use a JPEG, PNG or WebP photo.")
 
     exif = image.getexif()
     taken = _taken_at(exif)

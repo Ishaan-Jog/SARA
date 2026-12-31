@@ -46,6 +46,11 @@ async def new_citizen(browser, viewport=(1280, 900)):
     await page.goto(f"{B}/signin")
     await page.get_by_role("button", name="New here? Create an account").click()
     await page.fill("#username", user)
+    if await page.locator("#full-name").count():  # registration asks for name and phone
+        await page.fill("#full-name", "Test Citizen")
+        await page.fill("#phone", "98" + str(uuid.uuid4().int)[:8])
+    if await page.locator("#preferred-language").count():  # registration asks for a language
+        await page.select_option("#preferred-language", "en")
     await page.fill("#password", "persona-pass-123")
     await page.click("button[type=submit]")
     await page.wait_for_url("**/report")

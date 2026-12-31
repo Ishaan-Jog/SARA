@@ -175,3 +175,40 @@ def test_evidence_workflow_end_to_end(test_env, samples):
     events = connection.exec_driver_sql(
         "SELECT action FROM ai_audit_events WHERE agent = 'evidence-agent' ORDER BY id").scalars().all()
     assert events == ["evidence_plausible", "evidence_needs_review", "evidence_more_evidence"]  # no before photo: ask, not accuse
+
+
+# ---- hardening (security pass, 31 Dec): decoders and image size are checked before decoding
+import io as _io
+import warnings as _warnings
+
+import pytest as _pytest
+from PIL import Image as _Image
+
+from app.ai.evidence import EvidenceRejected as _Rejected, analyse as _analyse
+
+
+def _encode(fmt, size=(64, 48), mode="RGB", **kw):
+    buf = _io.BytesIO()
+    _Image.new(mode, size, (120, 90, 60) if mode == "RGB" else 0).save(buf, format=fmt, **kw)
+    return buf.getvalue()
+
+
+@_pytest.mark.parametrize("data,message", [
+    (lambda: _encode("PNG", (14000, 14000), "L", optimize=True), "too large"),   # ~185 KB decompression bomb
+    (lambda: _encode("PNG", (9500, 9500), "L", optimize=True), "too large"),     # 90 megapixels
+    (lambda: _encode("TIFF", (10, 10), "I"), "not a readable photo"),            # TIFF decoder never runs
+    (lambda: _encode("GIF"), "not a readable photo"),
+    (lambda: _encode("BMP"), "not a readable photo"),
+    (lambda: _encode("JPEG")[:300], "not a readable photo"),
+    (lambda: b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 8, "not a readable photo"),
+])
+def test_hostile_or_odd_files_are_refused_cleanly(data, message):
+    with _warnings.catch_warnings():
+        _warnings.simplefilter("ignore")
+        with _pytest.raises(_Rejected, match=message):
+            _analyse(data())
+
+
+@_pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP"])
+def test_normal_phone_photos_still_work(fmt):
+    assert _analyse(_encode(fmt, (4000, 3000))).width > 0
