@@ -43,14 +43,14 @@ test("Chrome → FastAPI → PostgreSQL, known and skipped PIN", {timeout:120000
     if(!["xhr","fetch"].includes(req.resourceType())) return url.origin===base?route.continue():route.abort();
     const headers=Object.fromEntries(Object.entries(req.headers()).filter(([k])=>
       ["authorization","content-type","idempotency-key"].includes(k)));
-    const result=await call({path:url.pathname+url.search,method:req.method(),headers,body:req.postData()});
+    const result=await call({path:url.pathname+url.search,method:req.method(),headers,body64:(req.postDataBuffer() ?? Buffer.alloc(0)).toString("base64")});
     if(result.status>=400) console.log(req.method(),url.pathname.split("/")[1],result.status);
     await route.fulfill(result);
   });
   await page.goto(base+"/signin");
   const click=name=>page.getByRole("button",{name,exact:true}).first().click();
   await click("New here? Create an account");
-  await page.locator("#username").fill("qa_browser");
+  await page.locator("#username").fill("qa_before_rename");
   await page.locator("#full-name").fill("QA Citizen");
   await page.locator("#phone").fill("9000000001");
   await page.locator("#password").fill("synthetic-test-only");
@@ -64,12 +64,26 @@ test("Chrome → FastAPI → PostgreSQL, known and skipped PIN", {timeout:120000
   await page.locator("main select").selectOption("en");
   await page.locator("html[lang=en]").waitFor();
   await page.locator("#full-name").fill("QA Profile");
+  await page.locator("#phone").fill("9000000010");
+  await page.locator("#username").fill("test_water");
+  await click("Save changes");
+  await page.getByText("That username is taken. Choose another.").waitFor();
+  await page.locator("#username").fill("qa_browser");
   await page.locator("#email").fill("profile@example.org");
   await click("Save changes");
   await page.getByText("Profile saved.").waitFor();
   await page.reload();
   assert.equal(await page.locator("#full-name").inputValue(),"QA Profile");
+  assert.equal(await page.locator("#username").inputValue(),"qa_browser");
+  assert.equal(await page.locator("#phone").inputValue(),"9000000010");
   assert.equal(await page.locator("#email").inputValue(),"profile@example.org");
+  const png = await page.evaluate(() => document.createElement("canvas").toDataURL("image/png").split(",")[1]);
+  await page.locator('main input[type=file]').setInputFiles({name:"test.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")});
+  await page.getByRole("img",{name:"Profile picture"}).waitFor();
+  await page.reload();
+  await page.getByRole("img",{name:"Profile picture"}).waitFor();
+  await click("Remove photo");
+  await page.getByRole("img",{name:"Profile picture"}).waitFor({state:"detached"});
   const reports = [
     ["en","411033","Water pipeline leaking in Chinchwad, Pune, 411033.","Send","Moderate","Confirm and submit","Your grievance has been registered.","Track this complaint",null],
     ["en",null,"Water pipeline leaking near the bus stand in Bhokar town.","Send","Moderate","Confirm and submit","Your grievance has been registered.","Track this complaint",null],

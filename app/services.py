@@ -41,6 +41,11 @@ def actor_name(user: User) -> str:
     return f"{user.role.upper()}:{user.id}"
 
 
+def public_actor(actor: str) -> str:
+    """Preserve internal audit attribution without exposing citizen IDs in staff feeds."""
+    return "CITIZEN" if actor.upper().startswith("CITIZEN:") else actor
+
+
 def serialize(db, complaint, user):
     hidden = user.role != "citizen" and (
         complaint.restricted or protected(db, complaint.category_id)
@@ -542,6 +547,5 @@ def get_audit_history(
 
     result = [AuditLogResponse.model_validate(log) for log in logs]
     for item in result:
-        if item.actor.upper().startswith("CITIZEN:"):
-            item.actor = "CITIZEN"
+        item.actor = public_actor(item.actor)
     return result

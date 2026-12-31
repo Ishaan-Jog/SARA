@@ -74,6 +74,10 @@ def test_contacts_only_admin_list_and_detail(test_env):
             else:
                 assert "citizen" not in row and "citizen_id" not in row
                 assert profile["phone"] not in str(row) and profile["name"] not in str(row)
-    assert "CITIZEN:" not in client.get(path + "/audit-logs", headers=officer).text
+    audit = client.get(path + "/audit-logs", headers=officer)
+    assert audit.status_code == 200 and "CITIZEN:" not in audit.text
+    db.execute(text("UPDATE complaint_policy_decisions SET mask_identity=true WHERE complaint_id=:id"), {"id": cid})
+    assert "citizen" not in client.get(path, headers=admin).json()
+    db.execute(text("UPDATE complaint_policy_decisions SET mask_identity=false WHERE complaint_id=:id"), {"id": cid})
     db.execute(text("UPDATE complaints SET restricted=true WHERE id=:id"), {"id": cid})
     assert "citizen" not in client.get(path, headers=admin).json()

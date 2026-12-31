@@ -1,4 +1,5 @@
 """Line protocol for the Chrome integration test. No listening port or real API."""
+import base64
 import json
 import os
 import sys
@@ -35,7 +36,7 @@ def bridge():
                 path = req["path"]
                 if not path.startswith("/") or path.startswith("//"):
                     raise ValueError("Only relative API paths")
-                response = client.request(req["method"], path, headers=req["headers"], content=req["body"])
+                response = client.request(req["method"], path, headers=req["headers"], content=base64.b64decode(req["body64"]) if "body64" in req else req["body"])
                 reply = {"status": response.status_code, "json": response.json()}
             print("SARA_QA=" + json.dumps(reply), file=out, flush=True)
 

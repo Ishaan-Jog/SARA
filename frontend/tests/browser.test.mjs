@@ -54,6 +54,16 @@ async function open(t, path, role, handle = () => null, lang = "en", width = 136
   return page;
 }
 
+for (const role of ["admin", "officer"]) test("profile contact visibility " + role, async t => {
+  const row = {id: 31, title: "Example leak", category_code: "C003", department: "Water",
+    location: {locality: "Pune", taluka: "Haveli"}, urgency: 3, status: "Assigned",
+    created_at: "2026-12-31T10:00:00Z", citizen: {id: 611, name: "Synthetic Citizen", phone: "9000000011"}};
+  const page = await open(t, "/staff/grievances", role, path => path === "/complaints" ? {json:[row]} : null);
+  await page.getByText(row.title).waitFor();
+  const content = await page.locator("main").innerText();
+  for (const part of ["#611", row.citizen.name, row.citizen.phone]) assert.equal(content.includes(part), role === "admin");
+});
+
 const staff = ["","/grievances","/grievances/1","/review","/sla","/duplicates","/agents",
   "/outbox","/evidence","/hotspots","/followups","/policy","/security"].map(p=>"/staff"+p);
 for (const path of ["/","/help","/signin","/profile","/report","/my","/my/1",...staff]) {

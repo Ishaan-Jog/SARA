@@ -49,4 +49,6 @@ def read_escalation_timeline(
     data = get_timeline(db, complaint_id)
     if not data:
         raise HTTPException(status_code=404, detail="Complaint not found")
+    for event in data["escalations"]:
+        event["triggered_by"] = services.public_actor(event["triggered_by"])
     return data
