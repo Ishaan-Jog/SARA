@@ -5,6 +5,7 @@ import { useAuth, isStaff } from "../lib/auth";
 import { LANGS, useI18n, type Lang } from "../lib/i18n";
 import { Logo } from "./Logo";
 import { PendingBanner } from "./CitizenExtras";
+import { AccessibilityMenu, ThemeToggle } from "./AccessibilityMenu";
 
 export function LanguagePicker({ compact = false }: { compact?: boolean }) {
   const { lang, setLang, t } = useI18n();
@@ -52,13 +53,18 @@ export function CitizenLayout() {
 
   return (
     <div className="flex min-h-dvh flex-col">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-ink">{t("a11y_skip_content")}</a>
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2">{t("skip_content")}</a>
       <header className="border-b border-line bg-white">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
           <Link to="/" className="shrink-0" aria-label="SARA home"><Logo /></Link>
           <nav aria-label="Main" className="hidden flex-1 items-center gap-1 md:flex">
             {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end} className={linkClass}>{l.label}</NavLink>)}
           </nav>
+          <div className="ml-auto hidden items-center gap-2.5 md:flex">
+            <LanguagePicker />
+            <ThemeToggle />
+            <AccessibilityMenu />
           <div className="ml-auto hidden items-center gap-3 md:flex">
             {!user && <LanguagePicker />}
             {isStaff(user) && <Link to="/staff" className="text-sm font-medium text-primary hover:underline">{t("nav_staff")}</Link>}
@@ -70,6 +76,13 @@ export function CitizenLayout() {
             ) : (
               <Link to="/signin" className="rounded-md bg-navy px-4 py-2 font-semibold text-white hover:bg-navy-soft">{t("nav_signin")}</Link>
             )}
+          </div>
+          <div className="ml-auto flex items-center gap-1.5 md:hidden">
+            <ThemeToggle />
+            <AccessibilityMenu />
+            <button className="rounded-md p-2" aria-expanded={open} aria-controls="mobile-nav" aria-label="Menu" onClick={() => setOpen(!open)}>
+              {open ? <X className="size-6" /> : <Menu className="size-6" />}
+            </button>
           </div>
           <button className="ml-auto rounded-md p-2 md:hidden" aria-expanded={open} aria-controls="mobile-nav" aria-label={t("menu")} onClick={() => setOpen(!open)}>
             {open ? <X className="size-6" /> : <Menu className="size-6" />}
