@@ -620,6 +620,8 @@ export interface PublicStatusResult {
   created_at: string;
   updated_at: string;
   timeline: PublicStatusTimelineItem[];
+}
+
 /** One place on the admin impact map: complaint counts only. */
 export interface MapPlace {
   taluka: string;

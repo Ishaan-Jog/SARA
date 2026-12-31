@@ -92,20 +92,6 @@ export function StaffLayout() {
   );
 }
 
-function UserChip() {
-  const { user } = useAuth();
-  const department = useDepartmentName(user?.department_id);
-  if (!user) return null;
-  return (
-    <div>
-      <p className="font-semibold text-white">{user.username}</p>
-      <p className="flex items-center gap-1.5">
-        {user.role === "admin" ? <AlertOctagon className="size-3.5 text-saffron" aria-hidden /> : null}
-        {user.role === "admin" ? "Administrator" : `Officer, ${department ?? (user.department_id ? "loading department…" : "no department")}`}
-      </p>
-    </div>
-  );
-}
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: React.ReactNode }) {
   return (
