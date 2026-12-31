@@ -1,11 +1,11 @@
 import { Suspense, useState } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet } from "react-router-dom";
 import {
-  Activity, AlertOctagon, Camera, FileCog, MapPinned, MessageCircleQuestion, Gauge, GitMerge, Inbox, LayoutDashboard, ListChecks, LogOut, Menu, Send, ShieldAlert, X,
+  Activity, Camera, FileCog, MapPinned, MessageCircleQuestion, Gauge, GitMerge, Inbox, LayoutDashboard, ListChecks, Menu, Send, ShieldAlert, X,
 } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
-import { useDepartmentName } from "../lib/useDepartment";
+import { AccountMenu } from "./AccountMenu";
 import { Logo } from "./Logo";
 import { AccessibilityMenu, ThemeToggle } from "./AccessibilityMenu";
 
@@ -26,8 +26,7 @@ const NAV = [
 
 export function StaffLayout() {
   const { t, lang } = useI18n();
-  const { user, signOut } = useAuth();
-  const navigate = useNavigate();
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const items = NAV.filter((n) => !n.admin || user?.role === "admin");
 
@@ -55,16 +54,6 @@ export function StaffLayout() {
       <aside className="hidden flex-col bg-navy px-3 py-5 lg:flex">
         <Link to="/staff" className="mb-6 px-3"><Logo light /></Link>
         {nav}
-        <div className="mt-auto space-y-3 border-t border-white/10 px-3 pt-4 text-sm text-white/80">
-          <UserChip />
-          <Link className="block text-white" to="/profile">{t("profile")}</Link>
-          <div className="flex items-center justify-between">
-            <Link to="/" className="hover:text-white">{t("portal")}</Link>
-            <button className="inline-flex items-center gap-1 hover:text-white" onClick={() => { signOut(); navigate("/signin"); }}>
-              <LogOut className="size-4" aria-hidden /> {t("nav_signout")}
-            </button>
-          </div>
-        </div>
       </aside>
 
       <header className="flex h-14 items-center gap-2 bg-navy px-3 lg:hidden">
@@ -75,42 +64,29 @@ export function StaffLayout() {
         <div className="ml-auto flex items-center gap-1.5">
           <ThemeToggle light />
           <AccessibilityMenu light />
-          <Link to="/profile" className="text-sm text-white">{t("profile")}</Link>
+          <AccountMenu light onOpen={() => setOpen(false)} />
         </div>
       </header>
       {open && (
         <div className="bg-navy px-3 pb-4 lg:hidden">
           {nav}
-          <button className="mt-3 px-3 text-sm text-white/80" onClick={() => { signOut(); navigate("/signin"); }}>{t("nav_signout")}</button>
+          <Link className="mt-3 block px-3 text-sm text-white" to="/">{t("portal")}</Link>
         </div>
       )}
 
       <div className="flex min-w-0 flex-col">
-        <div className="hidden h-14 items-center justify-end gap-2 border-b border-line bg-white px-8 lg:flex">
+        <header className="hidden h-14 items-center justify-end gap-2 border-b border-line bg-white px-8 lg:flex">
+          <Link to="/" className="mr-2 text-sm font-medium text-primary hover:underline">{t("portal")}</Link>
           <ThemeToggle />
           <AccessibilityMenu />
-        </div>
+          <AccountMenu />
+        </header>
         <main id="staff-main" className="min-w-0 flex-1 px-4 py-6 sm:px-8">
           <Suspense fallback={<p className="py-8 text-muted">{t("loading")}</p>}>
             <Outlet />
           </Suspense>
         </main>
       </div>
-    </div>
-  );
-}
-
-function UserChip() {
-  const { user } = useAuth();
-  const department = useDepartmentName(user?.department_id);
-  if (!user) return null;
-  return (
-    <div>
-      <p className="font-semibold text-white">{user.username}</p>
-      <p className="flex items-center gap-1.5">
-        {user.role === "admin" ? <AlertOctagon className="size-3.5 text-saffron" aria-hidden /> : null}
-        {user.role === "admin" ? "Administrator" : `Officer, ${department ?? (user.department_id ? "loading department…" : "no department")}`}
-      </p>
     </div>
   );
 }

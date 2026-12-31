@@ -140,6 +140,10 @@ All seven required extensions (01–07) are implemented. Remaining work is harde
 
 ## Latest verification and next steps
 
+**2026-12-31 · Shared account menu.** Signed-in citizen and staff layouts use `frontend/src/components/AccountMenu.tsx` at the top right. The menu shows username, localized role and officer department when available. Edit profile opens `/profile` and Sign out clears the session and returns to `/signin`. Existing theme, accessibility, portal and guest controls remain. The citizen header uses compact navigation below the large breakpoint.
+
+TypeScript, production build, 27 frontend logic tests and 50 Chrome tests passed. Mocked browser checks cover all roles, focus, Escape, outside dismissal, profile navigation and sign-out. Visually checked English, Marathi and Hindi at 360, 1200 and 1024 pixels respectively. Next check unusually long usernames at maximum text scale on a physical phone.
+
 **2026-12-31 · Frontend layout JSX repair.** Fixed merge damage in `CitizenLayout.tsx` and `StaffLayout.tsx`: duplicated header/navigation markup left an unclosed container/header and duplicated staff content. Kept the profile links and accessibility/theme/language controls, and removed duplicate skip links/content. Verified backend compile and all 487 backend tests, frontend production build, 27 logic tests, and 45 Chrome browser tests. No further failures appeared in these checks; next step is routine visual confirmation at desktop and mobile widths.
 
 **2026-12-31 · Local migrations through 018.** Backed up native PostgreSQL (5432) and Docker (55432), both `sara` and `sara_test`. Applied the ordered 008–017 scripts including security to both native databases. Docker needed 015 to enforce the 4,000-character description limit. Added and applied `sql/018_complaint_metadata.sql` to supply missing `complaints.ai_metadata` on native test. It skipped the other three databases. Docker initialization and migration scripts now include 018.

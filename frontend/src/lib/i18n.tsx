@@ -16,6 +16,8 @@ const en = {
   nav_help: "Help",
   nav_signin: "Sign in",
   nav_signout: "Sign out",
+  account_menu: "Account menu", edit_profile: "Edit profile",
+  role_citizen: "Citizen", role_officer: "Officer", role_admin: "Administrator",
   nav_staff: "Officer workspace",
   language: "Language",
 
@@ -250,6 +252,8 @@ const hi: Dict = {
   nav_help: "मदद",
   nav_signin: "साइन इन",
   nav_signout: "साइन आउट",
+  account_menu: "खाता मेन्यू", edit_profile: "प्रोफ़ाइल संपादित करें",
+  role_citizen: "नागरिक", role_officer: "अधिकारी", role_admin: "प्रशासक",
   nav_staff: "अधिकारी कार्यक्षेत्र",
   language: "भाषा",
 
@@ -482,6 +486,8 @@ const mr: Dict = {
   nav_help: "मदत",
   nav_signin: "साइन इन",
   nav_signout: "साइन आउट",
+  account_menu: "खाते मेनू", edit_profile: "प्रोफाइल संपादित करा",
+  role_citizen: "नागरिक", role_officer: "अधिकारी", role_admin: "प्रशासक",
   nav_staff: "अधिकारी कार्यक्षेत्र",
   language: "भाषा",
 
