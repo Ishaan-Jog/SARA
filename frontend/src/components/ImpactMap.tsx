@@ -3,7 +3,9 @@ import { Link } from "react-router-dom";
 import { Activity, LocateFixed, MapPin, TrendingUp } from "lucide-react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import type { Hotspot, HotspotClass } from "../lib/types";
+import type { Hotspot, HotspotClass, MapPlace } from "../lib/types";
+import { api } from "../lib/api";
+import { useLoad } from "./ui";
 import { DISTRICT_CENTRE, placeFor } from "../lib/nandedPlaces";
 
 /**
@@ -20,8 +22,9 @@ const KIND: Record<HotspotClass, { label: string; colour: string; weight: number
   single_incident: { label: "One incident, many reports", colour: "#0d9488", weight: 0.45 },
 };
 const ORDER: HotspotClass[] = ["recurring", "persistent_unrepaired", "single_incident"];
-const TILES = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
-const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>';
+// OpenStreetMap's standard tiles: no API key needed. Darkened with a CSS filter (index.css).
+const TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
 type HeatLayer = L.Layer & { setLatLngs: (points: [number, number, number][]) => void };
 
@@ -38,7 +41,16 @@ function pinIcon(kind: HotspotClass, count: number, active: boolean) {
   });
 }
 
-export function ImpactMap({ hotspots }: { hotspots: Hotspot[] }) {
+export function ImpactMap() {
+  // Its own data, independent of the page filters: every hotspot kind, and every
+  // complaint counted per place (live complaints plus synthetic history).
+  const hotspotData = useLoad(() => api.hotspots({ lookback_days: 365, include_single: true, include_unrepaired: true, include_history: true }), []);
+  const placeData = useLoad(() => api.mapPoints(true), []);
+  const hotspots: Hotspot[] = hotspotData.data?.hotspots ?? [];
+  const places: MapPlace[] = placeData.data?.places ?? [];
+  const [showPlaces, setShowPlaces] = useState(true);
+  const [selectedPlace, setSelectedPlace] = useState<MapPlace | null>(null);
+  const placeLayer = useRef<L.LayerGroup | null>(null);
   const [shown, setShown] = useState<Record<HotspotClass, boolean>>({ recurring: true, persistent_unrepaired: true, single_incident: true });
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const mapEl = useRef<HTMLDivElement>(null);
@@ -54,13 +66,16 @@ export function ImpactMap({ hotspots }: { hotspots: Hotspot[] }) {
   const selected = visible.find((h) => h.key === selectedKey) ?? visible[0] ?? null;
   const counts = ORDER.map((k) => ({ k, n: ranked.filter((h) => h.classification === k).length }));
   const unknown = ranked.filter((h) => !placed.get(h.key)?.known).length;
+  const placePos = useMemo(() => places.map((p) => ({ p, ...placeFor(p.taluka, p.locality) })), [places]);
+  const totalComplaints = places.reduce((n, p) => n + p.total, 0);
 
   // Create the map once.
   useEffect(() => {
     if (!mapEl.current || map.current) return;
     const m = L.map(mapEl.current, { zoomControl: true, attributionControl: true, scrollWheelZoom: false })
       .setView(DISTRICT_CENTRE, 9);
-    L.tileLayer(TILES, { attribution: ATTRIBUTION, subdomains: "abcd", maxZoom: 16 }).addTo(m);
+    L.tileLayer(TILES, { attribution: ATTRIBUTION, maxZoom: 18, className: "sara-dark-tiles" }).addTo(m);
+    placeLayer.current = L.layerGroup().addTo(m);
     pins.current = L.layerGroup().addTo(m);
     map.current = m;
     let cancelled = false;
@@ -75,7 +90,7 @@ export function ImpactMap({ hotspots }: { hotspots: Hotspot[] }) {
       }).addTo(m);
       setTick((t) => t + 1);
     });
-    return () => { cancelled = true; m.remove(); map.current = null; heat.current = null; pins.current = null; };
+    return () => { cancelled = true; m.remove(); map.current = null; heat.current = null; pins.current = null; placeLayer.current = null; };
   }, []);
   const [tick, setTick] = useState(0);
 
@@ -84,26 +99,42 @@ export function ImpactMap({ hotspots }: { hotspots: Hotspot[] }) {
     const m = map.current;
     if (!m || !pins.current) return;
     const max = Math.max(1, ...visible.map((h) => h.report_count));
-    heat.current?.setLatLngs(visible.map((h) => {
-      const at = placed.get(h.key)!.at;
-      return [at[0], at[1], Math.min(1, 0.25 + (h.report_count / max) * KIND[h.classification].weight)];
-    }));
+    const maxPlace = Math.max(1, ...places.map((p) => p.total));
+    heat.current?.setLatLngs([
+      ...(showPlaces ? placePos.map(({ p, at }) => [at[0], at[1], Math.min(1, 0.15 + 0.6 * (p.total / maxPlace))] as [number, number, number]) : []),
+      ...visible.map((h) => {
+        const at = placed.get(h.key)!.at;
+        return [at[0], at[1], Math.min(1, 0.35 + (h.report_count / max) * KIND[h.classification].weight)] as [number, number, number];
+      }),
+    ]);
+    placeLayer.current?.clearLayers();
+    if (showPlaces && placeLayer.current) {
+      for (const { p, at } of placePos) {
+        const dot = L.circleMarker(at, { radius: 3 + Math.min(9, Math.sqrt(p.total) * 1.6), color: "#38bdf8", weight: 1,
+          fillColor: "#38bdf8", fillOpacity: 0.35 });
+        dot.bindTooltip(`${p.locality}, ${p.taluka}: ${p.total} complaint(s), ${p.open} open`);
+        dot.on("click", () => { setSelectedPlace(p); setSelectedKey(null); });
+        dot.addTo(placeLayer.current);
+      }
+    }
     pins.current.clearLayers();
     for (const h of visible) {
       const at = placed.get(h.key)!.at;
       const marker = L.marker(at, { icon: pinIcon(h.classification, h.report_count, h.key === selected?.key), keyboard: true,
         title: `${h.area.locality}, ${h.area.taluka}: ${h.report_count} reports` });
-      marker.on("click", () => setSelectedKey(h.key));
+      marker.on("click", () => { setSelectedKey(h.key); setSelectedPlace(null); });
       marker.addTo(pins.current);
     }
-    if (visible.length) {
-      const bounds = L.latLngBounds(visible.map((h) => placed.get(h.key)!.at));
+    const all = [...visible.map((h) => placed.get(h.key)!.at), ...(showPlaces ? placePos.map((x) => x.at) : [])];
+    if (all.length) {
+      const bounds = L.latLngBounds(all);
       if (!selectedKey) m.fitBounds(bounds.pad(0.35), { maxZoom: 11 });
     }
-  }, [visible, placed, selected?.key, selectedKey, tick]);
+  }, [visible, placed, selected?.key, selectedKey, tick, showPlaces, placePos, places]);
 
   function focus(h: Hotspot) {
     setSelectedKey(h.key);
+    setSelectedPlace(null);
     map.current?.flyTo(placed.get(h.key)!.at, 11, { duration: 0.6 });
   }
 
@@ -111,16 +142,27 @@ export function ImpactMap({ hotspots }: { hotspots: Hotspot[] }) {
     <section className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-white">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
         <h2 className="flex items-center gap-2 text-lg font-semibold text-navy"><MapPin className="size-4.5 text-primary" aria-hidden />Grievance impact map</h2>
-        <span className="text-sm text-muted">{ranked.length} {ranked.length === 1 ? "area" : "areas"} · Nanded district</span>
+        <span className="text-sm text-muted">{totalComplaints} complaints in {places.length} places · {ranked.length} hotspots · Nanded district</span>
       </header>
 
-      {hotspots.length === 0 ? (
-        <p className="p-5 text-sm text-muted">No hotspot data for the selected filters. Try a longer look-back period or include synthetic history.</p>
-      ) : (
+      {hotspotData.error && placeData.error && (
+        <p className="px-5 pt-3 text-sm text-critical-dark">Could not load map data: {placeData.error}</p>
+      )}
+      {/* The map box is always rendered so Leaflet can attach to it on first paint. */}
+      {(
         <div className="grid lg:grid-cols-[17rem_1fr]">
           <aside className="space-y-5 border-b border-line bg-[#0f1b2d] p-4 text-sm text-slate-200 lg:border-b-0 lg:border-r">
             <div>
-              <h3 className="mb-2 text-xs font-semibold tracking-wide text-slate-400">Patterns</h3>
+              <h3 className="mb-2 text-xs font-semibold tracking-wide text-slate-400">All complaints</h3>
+              <label className="flex cursor-pointer items-center gap-2 rounded-md bg-white/5 px-2.5 py-2 hover:bg-white/10">
+                <input type="checkbox" className="size-4 accent-sky-500" checked={showPlaces} onChange={(e) => setShowPlaces(e.target.checked)} />
+                <span className="size-2.5 rounded-full bg-sky-400" aria-hidden />
+                <span className="flex-1">Every complaint, by place</span>
+                <span className="rounded-full border border-white/20 px-2 text-xs tabular-nums">{totalComplaints}</span>
+              </label>
+            </div>
+            <div>
+              <h3 className="mb-2 text-xs font-semibold tracking-wide text-slate-400">Hotspot patterns</h3>
               <ul className="space-y-1.5">
                 {counts.map(({ k, n }) => (
                   <li key={k}>
@@ -159,11 +201,27 @@ export function ImpactMap({ hotspots }: { hotspots: Hotspot[] }) {
 
           <div className="relative">
             <div ref={mapEl} className="h-[34rem] w-full" style={{ background: "#0b1220" }} role="region" aria-label="Map of grievance hotspots in Nanded district" />
+            {(hotspotData.loading || placeData.loading) && (
+              <p className="absolute left-1/2 top-3 z-[500] -translate-x-1/2 rounded-md bg-[#0f1b2d]/90 px-3 py-1.5 text-sm text-slate-200">Loading the map…</p>
+            )}
             <button type="button" onClick={() => map.current?.fitBounds(L.latLngBounds(visible.map((h) => placed.get(h.key)!.at)).pad(0.35), { maxZoom: 11 })}
               className="absolute right-3 top-3 z-[500] rounded-md p-2 shadow" style={{ background: "#ffffff", color: "#0f1b2d" }} aria-label="Show all areas" title="Show all areas">
               <LocateFixed className="size-4" aria-hidden />
             </button>
-            {selected && (
+            {selectedPlace && (
+              <div className="absolute bottom-3 left-3 z-[500] w-[min(22rem,calc(100%-1.5rem))] rounded-lg border border-white/10 bg-[#0f1b2d]/95 p-4 text-sm text-slate-200 shadow-xl" aria-live="polite">
+                <p className="text-xs font-semibold tracking-wide text-sky-400">Complaints in this place</p>
+                <h3 className="text-base font-semibold text-white">{selectedPlace.locality}, {selectedPlace.taluka}</h3>
+                <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded bg-white/5 p-2"><dt className="text-xs text-slate-400">Total</dt><dd className="text-lg font-semibold tabular-nums text-white">{selectedPlace.total}</dd></div>
+                  <div className="rounded bg-white/5 p-2"><dt className="text-xs text-slate-400">Open</dt><dd className="text-lg font-semibold tabular-nums text-white">{selectedPlace.open}</dd></div>
+                  <div className="rounded bg-white/5 p-2"><dt className="text-xs text-slate-400">Live</dt><dd className="text-lg font-semibold tabular-nums text-white">{selectedPlace.live}</dd></div>
+                </dl>
+                {selectedPlace.categories.length > 0 && <p className="mt-2 text-slate-300">{selectedPlace.categories.map((c) => `${c.name} (${c.count})`).join(" · ")}</p>}
+                <button type="button" className="mt-3 text-xs text-slate-400 underline" onClick={() => setSelectedPlace(null)}>Close</button>
+              </div>
+            )}
+            {selected && !selectedPlace && (
               <div className="absolute bottom-3 left-3 z-[500] w-[min(22rem,calc(100%-1.5rem))] rounded-lg border border-white/10 bg-[#0f1b2d]/95 p-4 text-sm text-slate-200 shadow-xl" aria-live="polite">
                 <div className="flex items-start gap-3">
                   <span className="mt-1 size-3 shrink-0 rounded-full" style={{ background: KIND[selected.classification].colour }} aria-hidden />
