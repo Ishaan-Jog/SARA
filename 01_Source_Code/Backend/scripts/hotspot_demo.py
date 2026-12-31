@@ -24,7 +24,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sqlalchemy import text  # noqa: E402
+from sqlalchemy import text
+from app.services import _next_registration_number  # noqa: E402
 
 from app.database import SessionLocal, engine  # noqa: E402
 
@@ -81,15 +82,16 @@ def main() -> None:
                 ids.append(db.scalar(text("""
                     INSERT INTO complaints (title, description, department_id, citizen_id, category_id, locality,
                                             taluka, pincode, urgency, status, created_at, sla_deadline, resolved_at,
-                                            resolution_note)
+                                            resolution_note, registration_number)
                     VALUES (:title, :description, :dept, :user, :cat, :loc, :taluka, :pin, 3, :status, :created,
-                            :deadline, :repaired, :note)
+                            :deadline, :repaired, :note, :reg)
                     RETURNING id"""), {
                     "title": f"[demo] {title}", "description": title, "dept": cat.department_id, "user": user, "cat": cat.id,
                     "loc": locality, "taluka": TALUKA, "pin": PIN, "created": created,
                     "status": "Resolved" if repaired else "Assigned",
                     "deadline": created + timedelta(hours=cat.sla_hours), "repaired": repaired,
-                    "note": "Demo: repaired by the field team." if repaired else None}))
+                    "note": "Demo: repaired by the field team." if repaired else None,
+                    "reg": _next_registration_number(db, created.year)}))
             print(f"added  {locality}: complaints {', '.join('#' + str(i) for i in ids)}")
         db.commit()
     print("Open Staff > Recurring hotspots (tick 'One incident reported many times' to compare).")

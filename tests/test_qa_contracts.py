@@ -17,7 +17,7 @@ from tests.test_backend_core import seed_official_data
 from tests.test_drafts import FLAT
 
 PUBLIC = {("GET", path) for path in ("/", "/health", "/departments", "/categories")}
-PUBLIC.update({("POST", "/auth/login"), ("POST", "/auth/register")})
+PUBLIC.update({("POST", "/auth/login"), ("POST", "/auth/register"), ("POST", "/api/public/status")})
 
 
 def test_route_inventory_and_anonymous_contract(test_env):
