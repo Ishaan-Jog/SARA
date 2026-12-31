@@ -98,12 +98,24 @@ def test_intake_refuses_off_topic_and_logs_bad_input(test_env):
 @pytest.mark.parametrize("message,area,city", [
     ("Water leaking in Chinchwad, Pune, 411033", "Chinchwad", "Pune"),
     ("Road damaged near Chinchwad, Pune, PIN 411 033 since yesterday", "Chinchwad", "Pune"),
-    ("पाणी गळत आहे, चिंचवड, पुणे, ४११०३३", "चिंचवड", "पुणे"),
+    ("पाणी गळत आहे, चिंचवड, पुणे, ४११०३३", "Chinchwad", "Pune"),
 ])
 def test_local_address(message, area, city):
     from app.routers.intake import local_draft
     location = local_draft(message, {}).location
     assert (location.locality, location.taluka, location.pincode) == (area, city, "411033")
+
+
+def test_local_draft_keeps_language_but_only_emits_english_place_fields():
+    from app.routers.intake import local_draft
+
+    marathi = local_draft("पाण्याची पाईपलाईन फुटली आहे, चिंचवड, पुणे, ४११०३३", {})
+    hindi = local_draft("सड़क पर बड़ा गड्ढा है, पुणे, ४११०३३", {})
+    assert marathi.language == "marathi"
+    assert hindi.language == "hindi"
+    assert (marathi.location.locality, marathi.location.taluka) == ("Chinchwad", "Pune")
+    assert hindi.location.locality is None and hindi.location.taluka is None
+    assert marathi.location.pincode == hindi.location.pincode == "411033"
 
 
 def test_semantic_intake(test_env, monkeypatch):

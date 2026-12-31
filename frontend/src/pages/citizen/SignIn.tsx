@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button, ErrorNote, Field, inputClass } from "../../components/ui";
 import { isStaff, useAuth } from "../../lib/auth";
-import { useI18n } from "../../lib/i18n";
+import { useI18n, LANGS, type Lang } from "../../lib/i18n";
 
 export function SignIn() {
   const { t } = useI18n();
@@ -11,16 +11,18 @@ export function SignIn() {
   const from = (useLocation().state as { from?: string } | null)?.from;
   const [mode, setMode] = useState<"signin" | "register">("signin");
   const [username, setUsername] = useState("");
+  const [language, setLanguage] = useState<Lang | "">("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (mode === "register" && !language) return;
     setBusy(true);
     setError(null);
     try {
-      const user = mode === "signin" ? await signIn(username.trim(), password) : await register(username.trim(), password);
+      const user = mode === "signin" ? await signIn(username.trim(), password) : await register(username.trim(), password, language as Lang);
       navigate(from ?? (isStaff(user) ? "/staff" : "/report"), { replace: true });
     } catch (err) {
       setError((err as Error).message);
@@ -37,6 +39,15 @@ export function SignIn() {
           <input id="username" className={inputClass} autoComplete="username" required minLength={3} maxLength={100}
             pattern="[a-z0-9_.\-]+" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} />
         </Field>
+        {mode === "register" && (
+          <Field label={t("preferred_language")} htmlFor="preferred-language">
+            <select id="preferred-language" className={inputClass} required value={language}
+              onChange={e => setLanguage(e.target.value as Lang)}>
+              <option value="" disabled>{t("choose_language")}</option>
+              {LANGS.map(({code, label}) => <option key={code} value={code} lang={code}>{label}</option>)}
+            </select>
+          </Field>
+        )}
         <Field label={t("password")} htmlFor="password" hint={mode === "register" ? t("password_hint") : undefined}>
           <input id="password" type="password" className={inputClass} required
             minLength={mode === "register" ? 12 : 1} maxLength={128}

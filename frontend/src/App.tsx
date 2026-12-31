@@ -8,6 +8,8 @@ import type { Role } from "./lib/types";
 import { Home } from "./pages/citizen/Home";
 import { SignIn } from "./pages/citizen/SignIn";
 import { Help } from "./pages/citizen/Help";
+import { useI18n } from "./lib/i18n";
+import { Profile } from "./pages/Profile";
 import { Report } from "./pages/citizen/Report";
 import { MyComplaints } from "./pages/citizen/MyComplaints";
 import { ComplaintDetail } from "./pages/citizen/ComplaintDetail";
@@ -31,24 +33,27 @@ const Security = lazy(() => import("./pages/staff/Security").then((m) => ({ defa
 function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }) {
   const { user, loading } = useAuth();
   const location = useLocation();
-  if (loading) return <div className="mx-auto max-w-6xl px-4"><Spinner label="Loading…" /></div>;
+  const { t } = useI18n();
+  if (loading) return <div className="mx-auto max-w-6xl px-4"><Spinner label={t("loading")} /></div>;
   if (!user) return <Navigate to="/signin" replace state={{ from: location.pathname }} />;
   if (!roles.includes(user.role)) return <Navigate to={isStaff(user) ? "/staff" : "/"} replace />;
   return <>{children}</>;
 }
 
 export function App() {
+  const { t } = useI18n();
   return (
     <Routes>
       <Route element={<CitizenLayout />}>
         <Route index element={<Home />} />
         <Route path="signin" element={<SignIn />} />
         <Route path="help" element={<Help />} />
+        <Route path="profile" element={<RequireRole roles={["citizen", "officer", "admin"]}><Profile /></RequireRole>} />
         <Route path="report" element={<RequireRole roles={["citizen"]}><Report /></RequireRole>} />
         <Route path="my" element={<RequireRole roles={["citizen"]}><MyComplaints /></RequireRole>} />
         <Route path="my/:id" element={<RequireRole roles={["citizen"]}><ComplaintDetail /></RequireRole>} />
       </Route>
-      <Route path="staff" element={<RequireRole roles={["officer", "admin"]}><Suspense fallback={<div className="p-8"><Spinner label="Loading…" /></div>}><StaffLayout /></Suspense></RequireRole>}>
+      <Route path="staff" element={<RequireRole roles={["officer", "admin"]}><Suspense fallback={<div className="p-8"><Spinner label={t("loading")} /></div>}><StaffLayout /></Suspense></RequireRole>}>
         <Route index element={<Overview />} />
         <Route path="grievances" element={<Grievances />} />
         <Route path="grievances/:id" element={<CaseAnalysis />} />

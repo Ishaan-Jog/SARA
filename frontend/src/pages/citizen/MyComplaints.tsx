@@ -12,7 +12,7 @@ import type { TKey } from "../../lib/i18n";
 const FILTERS: (ComplaintStatus | "all")[] = ["all", "Pending", "Assigned", "In Progress", "Resolved", "Reopened", "Closed"];
 
 export function MyComplaints() {
-  const { t, status } = useI18n();
+  const { t, lang, status } = useI18n();
   const { data, error, loading, reload } = useLoad(() => api.allComplaints());
   const categories = useLoad(() => api.categories());
   const [filter, setFilter] = useState<ComplaintStatus | "all">("all");
@@ -82,7 +82,7 @@ export function MyComplaints() {
                   <span className="font-bold tabular-nums text-navy">#{c.id}</span>
                   <span>
                     <span className="block font-semibold">{c.title}</span>
-                    <span className="block text-sm text-muted">{catName(c.category_code)}, {c.department}, {fmtDate(c.created_at)}</span>
+                    <span className="block text-sm text-muted">{catName(c.category_code)}, {c.department}, {fmtDate(c.created_at, lang)}</span>
                   </span>
                   <span className="justify-self-start"><StatusBadge status={c.status} label={status(c.status)} /></span>
                 </Link>
@@ -98,7 +98,7 @@ export function MyComplaints() {
 
 /** Extension 05: drafts saved from the chat, to continue or throw away. */
 function UnfinishedReports() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const drafts = useLoad(() => api.drafts());
   const [busy, setBusy] = useState<string | null>(null);
   const open = (drafts.data ?? []).filter((d) => d.status === "draft");
@@ -122,7 +122,7 @@ function UnfinishedReports() {
               <div className="min-w-0">
                 <p className="truncate font-semibold">{p.title || first || t("drafts_untitled")}</p>
                 <p className="text-sm text-muted">
-                  {t("drafts_saved_at")} {fmtDate(d.updated_at)}
+                  {t("drafts_saved_at")} {fmtDate(d.updated_at, lang)}
                   {d.missing_fields.length > 0 && <>, {t("drafts_needed")}: {d.missing_fields.map(label).join(", ")}</>}
                 </p>
               </div>

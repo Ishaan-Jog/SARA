@@ -24,7 +24,7 @@ def bridge():
             req = json.loads(line)
             if req.get("check"):
                 rows = db.execute(text("""
-                    SELECT c.id, c.pincode, c.urgency, u.role, d.status
+                    SELECT c.id, c.locality, c.taluka, c.description, c.pincode, c.urgency, u.role, d.status
                     FROM complaints c JOIN users u ON u.id=c.citizen_id
                     JOIN complaint_drafts d ON d.complaint_id=c.id
                     WHERE u.username='qa_browser'
