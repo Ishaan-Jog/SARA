@@ -320,8 +320,7 @@ def decide_inspection(data: InspectionDecision, db: DatabaseSession, user: Curre
 
 
 @router.get("/hotspots/map-points")
-def map_points(db: DatabaseSession, user: CurrentUser, include_history: bool = True,
-               lookback_days: int = Query(default=365, ge=1, le=3650)):
+def map_points(db: DatabaseSession, user: CurrentUser, include_history: bool = True):
     """Every complaint, counted per place, for the admin impact map heat layer.
 
     Counts only: no names, contacts or complaint text. Restricted and sensitive cases
@@ -339,7 +338,7 @@ def map_points(db: DatabaseSession, user: CurrentUser, include_history: bool = T
                                     "live": 0, "history": 0, "categories": {}})
         p["total"] += 1
         p[source] += 1
-        if status not in ("Resolved", "Closed", "resolved", "closed"):
+        if (status or "").casefold() not in ("resolved", "closed", "rejected"):
             p["open"] += 1
         if category and not private:
             p["categories"][category] = p["categories"].get(category, 0) + 1
@@ -349,8 +348,7 @@ def map_points(db: DatabaseSession, user: CurrentUser, include_history: bool = T
                (c.restricted OR coalesce(p.sensitive, false) OR coalesce(p.identity_hiding, false)) AS private
         FROM complaints c
         LEFT JOIN categories cat ON cat.id = c.category_id
-        LEFT JOIN category_policy p ON p.category_id = c.category_id
-        WHERE c.created_at >= now() - make_interval(days => :days)"""), {"days": lookback_days}).mappings():
+        LEFT JOIN category_policy p ON p.category_id = c.category_id""")).mappings():
         add(r["taluka"], r["locality"], r["status"], r["category"], r["private"], "live")
     if include_history:
         for r in db.execute(text("""

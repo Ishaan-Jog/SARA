@@ -68,6 +68,18 @@ export function ImpactMap() {
   const unknown = ranked.filter((h) => !placed.get(h.key)?.known).length;
   const placePos = useMemo(() => places.map((p) => ({ p, ...placeFor(p.taluka, p.locality) })), [places]);
   const totalComplaints = places.reduce((n, p) => n + p.total, 0);
+  const mapErrors = [
+    hotspotData.error && `Hotspots: ${hotspotData.error}`,
+    placeData.error && `Complaint counts: ${placeData.error}`,
+  ].filter((error): error is string => Boolean(error));
+
+  function showAllAreas() {
+    const points = [
+      ...visible.map((h) => placed.get(h.key)!.at),
+      ...(showPlaces ? placePos.map(({ at }) => at) : []),
+    ];
+    if (points.length) map.current?.fitBounds(L.latLngBounds(points).pad(0.35), { maxZoom: 11 });
+  }
 
   // Create the map once.
   useEffect(() => {
@@ -145,8 +157,10 @@ export function ImpactMap() {
         <span className="text-sm text-muted">{totalComplaints} complaints in {places.length} places · {ranked.length} hotspots · Nanded district</span>
       </header>
 
-      {hotspotData.error && placeData.error && (
-        <p className="px-5 pt-3 text-sm text-critical-dark">Could not load map data: {placeData.error}</p>
+      {mapErrors.length > 0 && (
+        <p role="alert" className="px-5 pt-3 text-sm text-critical-dark">
+          Could not load map data: {mapErrors.join("; ")}
+        </p>
       )}
       {/* The map box is always rendered so Leaflet can attach to it on first paint. */}
       {(
@@ -204,7 +218,7 @@ export function ImpactMap() {
             {(hotspotData.loading || placeData.loading) && (
               <p className="absolute left-1/2 top-3 z-[500] -translate-x-1/2 rounded-md bg-[#0f1b2d]/90 px-3 py-1.5 text-sm text-slate-200">Loading the map…</p>
             )}
-            <button type="button" onClick={() => map.current?.fitBounds(L.latLngBounds(visible.map((h) => placed.get(h.key)!.at)).pad(0.35), { maxZoom: 11 })}
+            <button type="button" onClick={showAllAreas}
               className="absolute right-3 top-3 z-[500] rounded-md p-2 shadow" style={{ background: "#ffffff", color: "#0f1b2d" }} aria-label="Show all areas" title="Show all areas">
               <LocateFixed className="size-4" aria-hidden />
             </button>

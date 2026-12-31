@@ -76,6 +76,15 @@ for (const path of ["/","/help","/signin","/profile","/report","/my","/my/1",...
   });
 }
 
+test("impact map handles empty data and a partial API outage", async t => {
+  const page = await open(t, "/staff/hotspots", "admin", path => path === "/hotspots"
+    ? {json:{as_of:"2026-12-31T00:00:00Z",lookback_days:365,same_incident_days:7,
+      min_return_days:30,link_days:365,count:0,hotspots:[]}}
+    : null);
+  await page.getByText(/Could not load map data:/).waitFor();
+  await page.getByRole("button",{name:"Show all areas"}).click();
+});
+
 for (const [role,path,expected] of [
   [null,"/profile","/signin"], [null,"/report","/signin"], [null,"/staff","/signin"], ["citizen","/staff/security","/"],
   ["officer","/staff/policy","/staff"], ["admin","/report","/staff"], [null,"/missing","/"],
