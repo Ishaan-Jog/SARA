@@ -181,6 +181,9 @@ export const api = {
   updateStatus: (id: number, status: ComplaintStatus, resolution_note?: string) =>
     request<Complaint>(`/complaints/${id}/status`, { method: "PATCH", json: { status, resolution_note: resolution_note || null } }),
   auditLogs: (id: number) => request<AuditLog[]>(`/complaints/${id}/audit-logs`),
+  // AI decision receipt: built from stored agent outputs and audit records only.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  receipt: (id: number) => request<Record<string, any>>(`/complaints/${id}/receipt`),
   analysis: (id: number) => request<Analysis>(`/complaints/${id}/analysis`),
   escalateOverdue: () => request<unknown>("/complaints/escalate-overdue", { method: "POST" }),
 

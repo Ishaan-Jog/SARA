@@ -155,6 +155,10 @@ def register_in_transaction(
     # Ordinary contact details block external processing while remaining available
     # to assigned staff. Protected categories and flagged previews stay restricted.
     restricted = protected(db, category.id, lock=True) or review or restricts(report_text)
+    # A sensitive matter, a secret or malformed input restricts the case; a phone number
+    # or email alone does not (it stays out of AI inputs and public views instead).
+    restricted = protected(db, category.id, lock=True) or restricts(" ".join([
+        data.title, data.description, data.location.locality, data.location.taluka]))
     if restricted:
         event(db, "RESTRICTED_REPORT", actor=user.id, action="register",
               decision="REQUIRE_HUMAN_REVIEW")

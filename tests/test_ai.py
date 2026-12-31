@@ -27,7 +27,7 @@ def test_complaint_summary():
     mock_client.responses.create.assert_called_once_with(
         model="gpt-6-luna",
         instructions=COMPLAINT_SUMMARY_PROMPT,
-        input="पिंपरीमध्ये पाण्याची पाइपलाइन फुटली आहे.",
+        input="पाण्याची पाइपलाइन फुटली आहे.",
         reasoning={"effort": "none"},
         max_output_tokens=200,
         store=False

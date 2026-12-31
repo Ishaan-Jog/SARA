@@ -49,7 +49,7 @@ CONTACT = re.compile(
 )
 SENSITIVE = re.compile(
     r"\b(?:mr|mrs|ms|dr)\.?\s+[a-z]|\b\d{1,5}\s+\w+\s+(?:street|road|lane|avenue)|harass|sexual|domestic violence|abuse|assault|identity.hidden|confidential|"
-    r"छेड़|छेड़|छळ|उत्पीड़न|लैंगिक|गोपनीय|हिंसा|बलात्कार",
+    r"छेड़|छळ|उत्पीड़न|लैंगिक|गोपनीय|हिंसा|बलात्कार",
     re.I,
 )
 RULES = {
@@ -258,10 +258,11 @@ drain drainpipe drainage blocked overflowing sewage sewer potholes pothole garba
 uncollected road damaged streetlight streetlights street light lights working sanitation
 waste rubbish public bus stand stop station continuous continuously no drinking unsafe
 danger dangerous severe emergency urgent flooding flooded repair repairs report problem
-पिंपरीमध्ये पानी जल पाइप पाइपलाइन फट गई है बह रहा सड़क लाइट खराब कचरा नाली बंद शिकायत
+पानी जल पाइप पाइपलाइन फट गई है बह रहा सड़क लाइट खराब कचरा नाली बंद शिकायत
 स्थिति बताओ मेरी की क्या कब तक विभाग रिसाव बस स्टैंड के पास नहीं कम दबाव
 पाण्याची पाणी गळती गळत आहे फुटली पाईपलाईन पाईप पाईपलाइन पथदिवा रस्ता खड्डे कचरा
 आहेत नाही माझी तक्रार स्थिती सांगा किती दिवस विभाग बस स्थानक जवळ कमी दाब गटार
+paani pani nal nalka tanki jal sadak sarak rasta raste rastyavar gali galli gaddha gaddhe khadda khadde bijli bijlee batti khamba taar vij veej light lite kachra kachara kooda kuda nali naali gatar gutter safai saaf shauchalay machhar badbu baadh aspatal davakhana dawai daktar rashan panchayat grampanchayat nagarpalika rishwat nahar kalva kheti fasal kisan shetkari kutta kutte kutra suraksha khatra dhoka mahila shala band kharab nahi nhi yet divsapasun divas din toot tut phut futl gal beh raha rahi gai gaya ahe kam kami madhe me mein par se ko ka ki ke ho chalu chal
 """.split()
 )
 
