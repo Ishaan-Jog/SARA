@@ -66,7 +66,7 @@ export function FollowupReplies({ complaintId, onReplied }: { complaintId?: numb
 }
 
 function Reply({ f, showLink, onDone }: { f: Followup; showLink: boolean; onDone: () => void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,7 +92,7 @@ function Reply({ f, showLink, onDone }: { f: Followup; showLink: boolean; onDone
         {f.reason === "missing_info" ? t("fu_missing_info") : t("fu_confirm_resolution")}
       </p>
       {showLink && f.title && <p className="text-sm text-muted">{f.title}</p>}
-      {f.reminder_count > 0 && <p className="text-sm text-muted">{f.reminder_count} {t("fu_reminders")}{f.last_notified_at ? `, ${fmtDateTime(f.last_notified_at)}` : ""}</p>}
+      {f.reminder_count > 0 && <p className="text-sm text-muted">{f.reminder_count} {t("fu_reminders")}{f.last_notified_at ? `, ${fmtDateTime(f.last_notified_at, lang)}` : ""}</p>}
       {done ? (
         <p role="status" className="mt-2 font-medium text-success">{t("fu_sent")}</p>
       ) : f.reason === "confirm_resolution" && showLink ? (

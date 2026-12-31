@@ -138,10 +138,17 @@ Input has been privacy-filtered. Do not invent missing names or places."""
         )
     except ValidationError:
         raise LLMError("Invalid draft") from None
-    for value, limit in ((draft.title, 100), (draft.description, 1000),
-                         (draft.location.locality, 100), (draft.location.taluka, 100),
-                         (draft.location.pincode, 6)):
-        if value is not None and not safe_output(value, limit):
+    for value, limit, english_only in (
+        (draft.title, 100, True),
+        (draft.description, 1000, False),
+        (draft.location.locality, 100, True),
+        (draft.location.taluka, 100, True),
+        (draft.location.pincode, 6, True),
+    ):
+        if value is not None and (
+            not safe_output(value, limit)
+            or (english_only and not value.isascii())
+        ):
             raise LLMError("Draft needs review.")
 
     usage = getattr(response, "usage", None)

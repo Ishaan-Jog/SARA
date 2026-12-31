@@ -56,7 +56,7 @@ async function open(t, path, role, handle = () => null, lang = "en", width = 136
 
 const staff = ["","/grievances","/grievances/1","/review","/sla","/duplicates","/agents",
   "/outbox","/evidence","/hotspots","/followups","/policy","/security"].map(p=>"/staff"+p);
-for (const path of ["/","/help","/signin","/report","/my","/my/1",...staff]) {
+for (const path of ["/","/help","/signin","/profile","/report","/my","/my/1",...staff]) {
   test("mount with unavailable data "+path, async t => {
     const role = path.startsWith("/staff") ? "admin" : "citizen";
     const page = await open(t,path,path==="/signin"?null:role);
@@ -67,7 +67,7 @@ for (const path of ["/","/help","/signin","/report","/my","/my/1",...staff]) {
 }
 
 for (const [role,path,expected] of [
-  [null,"/report","/signin"], [null,"/staff","/signin"], ["citizen","/staff/security","/"],
+  [null,"/profile","/signin"], [null,"/report","/signin"], [null,"/staff","/signin"], ["citizen","/staff/security","/"],
   ["officer","/staff/policy","/staff"], ["admin","/report","/staff"], [null,"/missing","/"],
 ]) test("redirect "+role+" "+path, async t => {
   const page = await open(t,path,role);

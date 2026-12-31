@@ -131,9 +131,10 @@ def register_in_transaction(
         if datetime.now(timezone.utc) - report["created_at"] > timedelta(hours=24):
             raise ServiceError(409, "Preview expired. Please review again.")
         review = report["requires_review"]
-    assessment = inspect_input(db, user.id, " ".join([
+    report_text = " ".join([
         data.title, data.description, data.location.locality, data.location.taluka
-    ]), "register")
+    ])
+    assessment = inspect_input(db, user.id, report_text, "register")
     category = crud.get_category_by_code(
         db, data.category_code
     )
@@ -151,6 +152,9 @@ def register_in_transaction(
     department = (db.get(Department, routing["department_id"]) if routing else None) or category.department
     sla = timedelta(days=routing["sla_days"]) if routing else timedelta(hours=category.sla_hours)
 
+    # Ordinary contact details block external processing while remaining available
+    # to assigned staff. Protected categories and flagged previews stay restricted.
+    restricted = protected(db, category.id, lock=True) or review or restricts(report_text)
     # A sensitive matter, a secret or malformed input restricts the case; a phone number
     # or email alone does not (it stays out of AI inputs and public views instead).
     restricted = protected(db, category.id, lock=True) or restricts(" ".join([
@@ -213,7 +217,7 @@ def register_in_transaction(
         db,
         complaint,
         confidence=data.intake_confidence,
-        model_sensitive_hint=data.intake_sensitive_hint or restricted
+        model_sensitive_hint=data.intake_sensitive_hint or restricted or assessment.requires_review
     )
 
     if routing:

@@ -8,8 +8,7 @@ export const LANGS: { code: Lang; label: string }[] = [
   { code: "mr", label: "मराठी" },
 ];
 
-// Citizen-facing interface text. The AI understands all three languages, so the
-// conversation itself is not translated; only SARA's interface is.
+// Citizen-facing interface text, available in the selected or detected chat language.
 const en = {
   nav_home: "Home",
   nav_report: "Report a problem",
@@ -72,6 +71,9 @@ const en = {
   ask_urgency: "How urgent is it?",
   ask_title: "Give it a short title.",
   ask_description: "Describe what is happening.",
+  skip_content: "Skip to content", menu: "Menu", portal: "Citizen portal",
+  profile: "Profile", preferred_language: "Preferred language",
+  choose_language: "Choose a language", auto_save: "Changes are saved automatically.",
 
   understood_title: "What SARA understood",
   understood_empty: "Details appear here as you describe the problem.",
@@ -299,6 +301,9 @@ const hi: Dict = {
   ask_urgency: "यह कितना ज़रूरी है?",
   ask_title: "एक छोटा शीर्षक दीजिए।",
   ask_description: "बताइए क्या हो रहा है।",
+  skip_content: "मुख्य सामग्री पर जाएँ", menu: "मेन्यू", portal: "नागरिक पोर्टल",
+  profile: "प्रोफ़ाइल", preferred_language: "पसंदीदा भाषा",
+  choose_language: "भाषा चुनें", auto_save: "बदलाव अपने आप सहेजे जाते हैं।",
 
   understood_title: "SARA ने क्या समझा",
   understood_empty: "समस्या बताते ही जानकारी यहाँ दिखेगी।",
@@ -524,6 +529,9 @@ const mr: Dict = {
   ask_urgency: "हे किती तातडीचे आहे?",
   ask_title: "थोडक्यात शीर्षक द्या.",
   ask_description: "काय घडत आहे ते सांगा.",
+  skip_content: "मुख्य मजकुरावर जा", menu: "मेनू", portal: "नागरिक पोर्टल",
+  profile: "प्रोफाइल", preferred_language: "पसंतीची भाषा",
+  choose_language: "भाषा निवडा", auto_save: "बदल आपोआप जतन होतात.",
 
   understood_title: "SARA ला काय समजले",
   understood_empty: "समस्या सांगताच तपशील इथे दिसतील.",
@@ -700,6 +708,7 @@ interface I18n {
   lang: Lang;
   setLang: (l: Lang) => void;
   t: (key: TKey) => string;
+  tIn: (key: TKey, language: Lang) => string;
   status: (s: ComplaintStatus) => string;
 }
 
@@ -714,7 +723,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("sara.lang", lang);
     document.documentElement.lang = lang;
   }, [lang]);
-  const value: I18n = { lang, setLang, t: (k) => DICTS[lang][k], status: (s) => STATUS[lang][s] };
+  const value: I18n = {
+    lang, setLang, t: (k) => DICTS[lang][k],
+    tIn: (k, language) => DICTS[language][k],
+    status: (s) => STATUS[lang][s],
+  };
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 

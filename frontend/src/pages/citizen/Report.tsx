@@ -32,7 +32,7 @@ const ASK: Record<FieldKey, TKey> = {
 };
 
 export function Report() {
-  const { t, lang } = useI18n();
+  const { t, tIn, lang } = useI18n();
   const catalog = useLoad(() => Promise.all([api.categories(), api.departments()]));
   const [messages, setMessages] = useState<Msg[]>(() => [{ id: 0, from: "sara", text: t("chat_greeting"), at: new Date(), lang }]);
   const [input, setInput] = useState("");
@@ -57,6 +57,7 @@ export function Report() {
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "offline">("idle");
   const [queued, setQueued] = useState<PendingSubmission | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const chatLang = lang;
 
   const [categories, departments] = catalog.data ?? [[], []] as [Category[], Department[]];
   const pickable = useMemo(() => {
@@ -64,8 +65,8 @@ export function Report() {
     return (official.length ? official : categories).slice().sort((a, b) => a.name.localeCompare(b.name));
   }, [categories]);
 
-  const say = (from: Msg["from"], text: string, answer = false) =>
-    setMessages((m) => [...m, { id: nextId.current++, from, text, at: new Date(), lang, ...(answer ? { answer } : {}) }]);
+  const say = (from: Msg["from"], text: string, answer = false, responseLang = chatLang) =>
+    setMessages((m) => [...m, { id: nextId.current++, from, text, at: new Date(), lang: responseLang, ...(answer ? { answer } : {}) }]);
 
   useEffect(() => {
     // Newer browsers return a Promise from scrollIntoView; an effect must return nothing.
@@ -107,15 +108,35 @@ export function Report() {
     return v === null || v === undefined || v === "";
   });
   const suggestedUrgency = preview?.draft.urgency ?? null;
+  // Use the same server-side transcription for typed replies, edits and restored drafts.
+  // An outdated response must never overwrite a later correction.
+  const { title, locality, taluka } = details;
+  const needsTranscription = [title, locality, taluka].some(value => value && /[^\x00-\x7f]/.test(value));
+  const [transcriptionError, setTranscriptionError] = useState(false);
+  useEffect(() => {
+    setTranscriptionError(false);
+    if (!needsTranscription || editing) return;
+    let active = true;
+    const fields = Object.fromEntries(Object.entries({ title, locality, taluka })
+      .filter(([, value]) => value && /[^\x00-\x7f]/.test(value)));
+    api.transcribeFields(fields).then(result => {
+      if (!active) return;
+      const converted = Object.fromEntries(Object.entries(result).filter(([, v]) => v != null));
+      setAnswers(prev => ({ ...prev, ...converted }));
+    }).catch(() => { if (active) setTranscriptionError(true); });
+    return () => { active = false; };
+  }, [needsTranscription, editing, title, locality, taluka]);
+
   const payload: ComplaintCreate | null =
-    preview && !tooLong && missing.length === 0 && details.category_code && details.title && details.description && details.locality && details.taluka && details.urgency
+    preview && !tooLong && !needsTranscription && missing.length === 0 && details.category_code && details.title && details.description && details.locality && details.taluka && details.urgency
       ? {
           title: details.title.slice(0, 100),
           description: details.description,
           ai_formatted_description:
             preview.draft.description &&
             !/^Reported issue:/i.test(preview.draft.description) &&
-            preview.draft.description.trim() !== details.description.trim()
+            preview.draft.description.trim() !== details.description.trim() &&
+            /^[\x00-\x7F]*$/.test(preview.draft.description)
               ? preview.draft.description.trim()
               : null,
           category_code: details.category_code,
@@ -145,8 +166,9 @@ export function Report() {
       // The question SARA was asking is asked again after the welcome, not twice.
       const kept = again && saved.length && saved[saved.length - 1].from === "sara" ? saved.slice(0, -1) : saved;
       const restored: Msg[] = kept.map((m) => ({ id: nextId.current++, from: m.from, text: m.text, at: new Date(), lang: m.lang ?? lang, ...((m as { answer?: boolean }).answer ? { answer: true } : {}) }));
-      restored.push({ id: nextId.current++, from: "sara", text: t("resume_welcome"), at: new Date(), lang });
-      if (again) restored.push({ id: nextId.current++, from: "sara", text: t(ASK[again]), at: new Date(), lang });
+      const savedLanguage = lang;
+      restored.push({ id: nextId.current++, from: "sara", text: tIn("resume_welcome", savedLanguage), at: new Date(), lang: savedLanguage });
+      if (again) restored.push({ id: nextId.current++, from: "sara", text: tIn(ASK[again], savedLanguage), at: new Date(), lang: savedLanguage });
       setMessages(restored.length > 1 ? restored : messages);
       setAnswers((p.answers as Answers) ?? {});
       setSkipped(new Set((p.skipped as FieldKey[]) ?? []));
@@ -188,11 +210,12 @@ export function Report() {
     if (queued && id === queued.draftId) { setQueued(null); setCreated(complaint); }
   }), [queued]);
 
-  function askNext(nextMissing: FieldKey[]) {
+  function askNext(nextMissing: FieldKey[], responseLang = chatLang) {
     const next = nextMissing[0] ?? null;
     setAsking(next);
-    if (next) say("sara", t(ASK[next]));
-    else say("sara", t("chat_understood"));
+    if (next) {
+      say("sara", tIn(ASK[next], responseLang), false, responseLang);
+    } else say("sara", tIn("chat_understood", responseLang), false, responseLang);
   }
 
   async function send(e?: FormEvent) {
@@ -202,6 +225,7 @@ export function Report() {
     setInput("");
     setError(null);
     setNotice(null);
+    const responseLang = lang;
     const isAnswer = Boolean(preview && asking && asking !== "category_code");
     say("citizen", text, isAnswer);
 
@@ -214,12 +238,12 @@ export function Report() {
       if (!(asking in found)) {
         // Nothing usable for the question itself: keep what we did find and ask again.
         if (Object.keys(found).length) setAnswers({ ...answers, ...found });
-        say("sara", t(asking === "pincode" ? "ask_pincode_again" : asking === "urgency" ? "ask_urgency" : ASK[asking]));
+        say("sara", tIn(asking === "pincode" ? "ask_pincode_again" : asking === "urgency" ? "ask_urgency" : ASK[asking], responseLang), false, responseLang);
         return;
       }
       const nextAnswers = { ...answers, ...found };
       setAnswers(nextAnswers);
-      askNext(missing.filter((k) => !(k in found)));
+      askNext(missing.filter((k) => !(k in found)), responseLang);
       return;
     }
 
@@ -228,7 +252,7 @@ export function Report() {
       const all = [citizenText, text].filter(Boolean).join("\n").slice(-6000);
       const result = await api.extract(all, text);
       setPreview(result);
-      if (result.requires_review) say("sara", t("chat_review_note"));
+      if (result.requires_review) say("sara", tIn("chat_review_note", responseLang), false, responseLang);
       // Work out what is still missing after this answer.
       const d = result.draft;
       const has = (k: FieldKey) =>
@@ -238,7 +262,7 @@ export function Report() {
           : k === "urgency" ? false // always confirmed by the citizen
           : k === "pincode" ? Boolean(d.location.pincode) || skipped.has("pincode")
           : Boolean(d.location[k as "locality" | "taluka"]);
-      askNext(ORDER.filter((k) => !has(k)));
+      askNext(ORDER.filter((k) => !has(k)), responseLang);
     } catch (err) {
       // Not a civic complaint: SARA answers politely in the citizen's language and
       // the message is left out of the report.
@@ -249,7 +273,7 @@ export function Report() {
           for (let i = copy.length - 1; i >= 0; i--) if (copy[i].from === "citizen") { copy[i] = { ...copy[i], rejected: true }; break; }
           return copy;
         });
-        say("sara", t(`reject_${code.toLowerCase()}` as TKey));
+        say("sara", tIn(`reject_${code.toLowerCase()}` as TKey, responseLang), false, responseLang);
       } else {
         setError((err as Error).message);
       }
@@ -362,7 +386,7 @@ export function Report() {
                     {m.text}
                   </div>
                   <div className={`mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted ${m.from === "citizen" ? "justify-end" : ""}`}>
-                    <span className="whitespace-nowrap">{m.from === "sara" ? "SARA, " : ""}{m.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                    <span className="whitespace-nowrap">{m.from === "sara" ? "SARA, " : ""}{m.at.toLocaleTimeString(lang + "-IN", { hour: "2-digit", minute: "2-digit" })}</span>
                     {m.from === "sara" && <ListenButton text={m.text} lang={m.lang} />}
                   </div>
                 </div>
@@ -489,6 +513,7 @@ export function Report() {
               )}
             </div>
           )}
+          {transcriptionError && <p role="alert">{t("error_generic")} {t("edit_details")}</p>}
         </section>
       </div>
     </div>
@@ -532,7 +557,7 @@ function EditForm({ details, categories, onSave, onCancel }: {
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("f_locality")} htmlFor="e-loc"><input id="e-loc" required minLength={2} maxLength={100} className={inputClass} value={v.locality} onChange={set("locality")} /></Field>
         <Field label={t("f_taluka")} htmlFor="e-tal"><input id="e-tal" required minLength={2} maxLength={100} className={inputClass} value={v.taluka} onChange={set("taluka")} /></Field>
-        <Field label={t("f_pincode")} htmlFor="e-pin"><input id="e-pin" inputMode="numeric" pattern="[1-9][0-9]{5}" className={inputClass} value={v.pincode} onChange={set("pincode")} /></Field>
+        <Field label={t("f_pincode")} htmlFor="e-pin"><input id="e-pin" inputMode="numeric" pattern="[1-9][0-9]{5}" className={inputClass} value={v.pincode} onChange={e => setV({ ...v, pincode: e.target.value.replace(/[०-९]/g, c => String(c.charCodeAt(0) - 0x966)).replace(/\s/g, "") })} /></Field>
         <Field label={t("f_urgency")} htmlFor="e-urg">
           <select id="e-urg" className={inputClass} value={v.urgency} onChange={set("urgency")}>
             {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}. {t(`urgency_${n}` as TKey)}</option>)}
@@ -548,7 +573,7 @@ function EditForm({ details, categories, onSave, onCancel }: {
 }
 
 function Success({ complaint, categoryName, onAnother }: { complaint: Complaint; categoryName: string; onAnother: () => void }) {
-  const { t, status } = useI18n();
+  const { t, lang, status } = useI18n();
   const [copied, setCopied] = useState(false);
   return (
     <div className="mx-auto max-w-xl px-4 py-14">
@@ -564,7 +589,7 @@ function Success({ complaint, categoryName, onAnother }: { complaint: Complaint;
               {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}{copied ? t("copied") : t("copy_id")}
             </button>
           </dd>
-          <dt className="text-muted">{t("success_date")}</dt><dd>{fmtDate(complaint.created_at)}</dd>
+          <dt className="text-muted">{t("success_date")}</dt><dd>{fmtDate(complaint.created_at, lang)}</dd>
           <dt className="text-muted">{t("f_category")}</dt><dd>{categoryName}</dd>
           <dt className="text-muted">{t("f_department")}</dt><dd>{complaint.department}</dd>
           <dt className="text-muted">{t("f_status")}</dt><dd><StatusBadge status={complaint.status} label={status(complaint.status)} /></dd>

@@ -6,6 +6,7 @@ import { useAuth } from "../../lib/auth";
 import { fmtDate, fmtDateTime } from "../../lib/format";
 import type { Hotspot, HotspotClass, HotspotIncident, HotspotScan, Inspection } from "../../lib/types";
 import { PageHeader } from "../../components/StaffLayout";
+import { ImpactMap } from "../../components/ImpactMap";
 import { Badge, Button, Empty, ErrorNote, Panel, Spinner, inputClass, useLoad } from "../../components/ui";
 
 const CLASS_META: Record<HotspotClass, { label: string; tone: "critical" | "warning" | "neutral" }> = {
@@ -68,6 +69,9 @@ export function Hotspots() {
         )}
         {isAdmin && <ScanButton asOf={asOf} lookback={lookback} onDone={reloadAll} />}
       </div>
+
+      {/* Grievance impact map: admins only (officers keep the hotspot cards). */}
+      {isAdmin && list.data && <div className="mb-6"><ImpactMap hotspots={list.data.hotspots} /></div>}
 
       <div className="grid gap-6 xl:grid-cols-[1fr_22rem]">
         <div className="space-y-5">

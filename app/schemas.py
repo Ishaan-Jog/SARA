@@ -1,14 +1,23 @@
 from datetime import datetime
 from enum import Enum
-from typing import Self
+import unicodedata
+from app.transcription import transcribe, english_title
+from typing import Literal, Self
 from pydantic import (
-    BaseModel, ConfigDict, Field,
+    BaseModel, ConfigDict, Field, field_validator,
     model_validator
 )
 
 
 # Longest complaint a citizen can send (about two pages); the chat shows the limit.
 DESCRIPTION_MAX = 4000
+
+
+def _english_only(value: str) -> str:
+    if not value.isascii():
+        raise ValueError("must use English characters only")
+    return value
+
 
 class Role(str, Enum):
     CITIZEN = "citizen"
@@ -40,7 +49,16 @@ class LoginRequest(BaseModel):
     )
 
 
+Language = Literal["en", "mr", "hi"]
+
+
+class LanguageUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    preferred_language: Language
+
+
 class RegisterRequest(LoginRequest):
+    preferred_language: Language = "en"  # Older API clients omit the field.
     password: str = Field(
         min_length=12,
         max_length=128
@@ -52,6 +70,7 @@ class UserResponse(BaseModel):
 
     id: int
     username: str
+    preferred_language: Language
     role: Role
     department_id: int | None
 
@@ -74,6 +93,18 @@ class Location(BaseModel):
         default=None,
         pattern=r"^[1-9][0-9]{5}$"
     )
+
+    @field_validator("locality", "taluka", mode="before")
+    @classmethod
+    def english_place_names(cls, value):
+        return transcribe(value) if isinstance(value, str) and len(value) <= 100 else value
+
+    @field_validator("pincode", mode="before")
+    @classmethod
+    def normalize_digits(cls, value):
+        if isinstance(value, str):
+            return "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in value)
+        return value
 
 
 class ComplaintBase(BaseModel):
@@ -98,11 +129,22 @@ class ComplaintBase(BaseModel):
 
 
 class ComplaintCreate(ComplaintBase):
+    @field_validator("title", mode="before")
+    @classmethod
+    def normalize_title(cls, value):
+        return english_title(value) if isinstance(value, str) and len(value) <= 100 else value
+
+
     category_code: str = Field(
         min_length=1,
         max_length=50
     )
     ai_formatted_description: str | None = Field(default=None, max_length=DESCRIPTION_MAX)
+
+    @field_validator("category_code", "ai_formatted_description")
+    @classmethod
+    def english_complaint_fields(cls, value: str | None) -> str | None:
+        return _english_only(value) if value is not None else None
 
     # Optional intake signals. They can only make the policy decision MORE
     # conservative (human review), never grant extra permissions.
@@ -143,6 +185,16 @@ class StatusUpdate(BaseModel):
         min_length=10,
         max_length=1000
     )
+
+    @field_validator("resolution_note")
+    @classmethod
+    def english_resolution_note(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        result = transcribe(value)
+        if not 10 <= len(result) <= 1000:
+            raise ValueError("Check resolution note length")
+        return result
 
     @model_validator(mode="after")
     def validate_resolution(self) -> Self:

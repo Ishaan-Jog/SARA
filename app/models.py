@@ -43,6 +43,8 @@ class User(Base):
         String(100), unique=True
     )
 
+    preferred_language: Mapped[str] = mapped_column(String(2), server_default=text("'en'"))
+
     password_hash: Mapped[str] = mapped_column(Text)
 
     role: Mapped[str] = mapped_column(

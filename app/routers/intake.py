@@ -23,6 +23,7 @@ from app.ai.extraction import extract_complaint
 from app.ai.relevance import MESSAGES, assess as assess_relevance, is_civic
 from app.ai.guard import inspect_input, event, CONTACT, public_terms
 from app.ai.location import extract_location
+from app.transcription import transcribe as transcribe_text, english_title
 from app.ai.intake import build_preview, load_intake_categories
 from app.ai.urgency import suggest_urgency
 from app.ai.llm import create_client, LLMError
@@ -62,6 +63,24 @@ HINTS = {
     "garbage": r"garbage|rubbish|कचरा|कूड़ा|kachr?a|kooda|kuda",
     "drainage": r"drain|नाली|गटार|naali|nali|gatar|gutter",
 }
+
+
+class EditableFields(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str | None = Field(None, max_length=100)
+    locality: str | None = Field(None, max_length=100)
+    taluka: str | None = Field(None, max_length=100)
+
+
+@router.post("/transcribe-fields", response_model=EditableFields)
+def transcribe_fields(data: EditableFields, user: CurrentUser):
+    result = {}
+    for key, raw in data.model_dump(exclude_none=True).items():
+        value = english_title(raw) if key == "title" else transcribe_text(raw)
+        if not (5 if key == "title" else 2) <= len(value) <= 100:
+            raise HTTPException(422, "Please check the length of the entered field.")
+        result[key] = value
+    return result
 
 
 def address_pair(prefix):
@@ -121,13 +140,18 @@ def local_draft(value, catalog):
         if script
         else "english"
     )
+    location = combined_location(value, address, landmark, taluka, pin)
+    for field in ("locality", "taluka"):
+        if location[field] and not location[field].isascii():
+            place = transcribe_text(location[field])
+            location[field] = place if 2 <= len(place) <= 100 else None
     return ComplaintDraft(
         title=title,
         description=f"Reported issue: {title}" if title else None,
         category_code=code,
         urgency=None,
         language=language,
-        location=combined_location(value, address, landmark, taluka, pin),
+        location=location,
     )
 
 
