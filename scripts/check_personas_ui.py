@@ -256,6 +256,7 @@ async def persona_offline(browser):
 
 async def main():
     import subprocess
+    os.makedirs(SHOTS, exist_ok=True)
     officer_hash = subprocess.check_output(
         [os.environ.get("SARA_PYTHON", sys.executable), "-c",
          "from app.security import hash_password; print(hash_password('persona-pass-123'))"],
@@ -273,8 +274,8 @@ async def main():
             except Exception as exc:
                 check(f"{name}: ran without a crash in the script", False, f"{type(exc).__name__}: {str(exc)[:160]}")
         await browser.close()
-    os.makedirs("scripts/shots", exist_ok=True)
-    json.dump(results, open("scripts/shots/personas_results.json", "w"), ensure_ascii=False, indent=1)
+    with open(os.path.join(SHOTS, "personas_results.json"), "w", encoding="utf-8") as output:
+        json.dump(results, output, ensure_ascii=False, indent=1)
     print(f"\n{sum(r['ok'] for r in results)}/{len(results)} checks passed")
 
 
