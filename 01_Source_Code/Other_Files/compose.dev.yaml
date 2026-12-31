@@ -1,0 +1,15 @@
+# Development override: run the API from your working folder and reload on save,
+# so backend edits show up without rebuilding the image.
+#   docker compose --env-file .env.docker -f compose.yaml -f compose.dev.yaml up -d --wait
+# Without this file, the API image contains a COPY of the code: after git pull,
+# run `docker compose --env-file .env.docker up -d --build --wait` to see changes.
+services:
+  api:
+    command: ["python", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload",
+              "--reload-dir", "/srv/sara/app", "--reload-include", "main.py"]
+    environment:
+      WATCHFILES_FORCE_POLLING: "true"   # file events do not cross from Windows folders into containers
+    volumes:
+      - ./app:/srv/sara/app:ro
+      - ./main.py:/srv/sara/main.py:ro
+      - ./scripts:/srv/sara/scripts:ro
