@@ -784,16 +784,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     document.documentElement.lang = lang;
   }, [lang]);
   const value: I18n = {
-<<<<<<< HEAD
-    lang, setLang, t: (k) => DICTS[lang][k],
-    tIn: (k, language) => DICTS[language][k],
-    status: (s) => STATUS[lang][s],
-=======
     lang,
     setLang,
     t: (k) => DICTS[lang]?.[k] ?? DICTS.en[k] ?? String(k),
+    tIn: (k, language) => DICTS[language]?.[k] ?? DICTS.en[k] ?? String(k),
     status: (s) => STATUS[lang]?.[s] ?? STATUS.en[s] ?? s,
->>>>>>> 74b217e (feat: add atomic registration counter and reCAPTCHA v2 public status lookup)
   };
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
