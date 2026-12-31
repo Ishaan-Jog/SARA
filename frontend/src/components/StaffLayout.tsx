@@ -91,7 +91,7 @@ export function StaffLayout() {
           <AccessibilityMenu />
         </div>
         <main id="staff-main" className="min-w-0 flex-1 px-4 py-6 sm:px-8">
-          <Suspense fallback={<p className="py-8 text-muted">Loading…</p>}>
+          <Suspense fallback={<p className="py-8 text-muted">{t("loading")}</p>}>
             <Outlet />
           </Suspense>
         </main>

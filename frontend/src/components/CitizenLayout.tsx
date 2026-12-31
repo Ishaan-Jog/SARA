@@ -53,7 +53,7 @@ export function CitizenLayout() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2">{t("skip_content")}</a>
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-ink">{t("a11y_skip_content")}</a>
       <header className="border-b border-line bg-white">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
           <Link to="/" className="shrink-0" aria-label="SARA home"><Logo /></Link>
@@ -61,7 +61,7 @@ export function CitizenLayout() {
             {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end} className={linkClass}>{l.label}</NavLink>)}
           </nav>
           <div className="ml-auto hidden items-center gap-2.5 md:flex">
-            <LanguagePicker />
+            {!user && <LanguagePicker />}
             <ThemeToggle />
             <AccessibilityMenu />
             {isStaff(user) && <Link to="/staff" className="text-sm font-medium text-primary hover:underline">{t("nav_staff")}</Link>}
