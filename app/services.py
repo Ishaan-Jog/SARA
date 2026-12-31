@@ -180,13 +180,9 @@ def register_in_transaction(
     department = (db.get(Department, routing["department_id"]) if routing else None) or category.department
     sla = timedelta(days=routing["sla_days"]) if routing else timedelta(hours=category.sla_hours)
 
-    # Ordinary contact details block external processing while remaining available
-    # to assigned staff. Protected categories and flagged previews stay restricted.
-    restricted = protected(db, category.id, lock=True) or review or restricts(report_text)
-    # A sensitive matter, a secret or malformed input restricts the case; a phone number
-    # or email alone does not (it stays out of AI inputs and public views instead).
-    restricted = protected(db, category.id, lock=True) or restricts(" ".join([
-        data.title, data.description, data.location.locality, data.location.taluka]))
+    # Only sensitive/identity-hidden categories and risky report text are restricted.
+    # A preview requiring review belongs in HUMAN_REVIEW, not the restricted queue.
+    restricted = protected(db, category.id, lock=True) or restricts(report_text)
     if restricted:
         event(db, "RESTRICTED_REPORT", actor=user.id, action="register",
               decision="REQUIRE_HUMAN_REVIEW")
@@ -255,13 +251,27 @@ def register_in_transaction(
             f"{routing['sla_days']} days" + (f", needs {', '.join(routing['required_fields'])}" if routing["required_fields"] else ""),
             "SYSTEM:policy",
         )
-        if routing["require_review"] and decision.queue == "ROUTINE":
-            decision = policy.PolicyDecision(
-                queue="HUMAN_REVIEW", reason_code="LOCAL_RULE_REQUIRE_REVIEW",
-                rule_text="Active local rule requires human review for this category and taluka.",
-                mask_identity=False, external_ai_allowed=False, ai_may_propose_resolution=False,
-                policy_version=routing["version"])
-            policy.save_decision(db, complaint.id, decision, category.external_category_id)
+    review_reason = None
+    if routing and routing["require_review"]:
+        review_reason = "LOCAL_RULE_REQUIRE_REVIEW"
+    elif review:
+        review_reason = "INTAKE_REQUIRES_REVIEW"
+    if review_reason and decision.queue == "ROUTINE":
+        rule_text = (
+            "Active local rule requires human review for this category and taluka."
+            if review_reason == "LOCAL_RULE_REQUIRE_REVIEW"
+            else policy.RULES[review_reason]
+        )
+        decision = policy.PolicyDecision(
+            queue="HUMAN_REVIEW",
+            reason_code=review_reason,
+            rule_text=rule_text,
+            mask_identity=False,
+            external_ai_allowed=False,
+            ai_may_propose_resolution=False,
+            policy_version=routing["version"] if routing else policy.POLICY_VERSION,
+        )
+        policy.save_decision(db, complaint.id, decision, category.external_category_id)
 
     crud.add_audit(
         db,

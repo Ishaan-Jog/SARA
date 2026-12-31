@@ -248,14 +248,15 @@ def test_live_policy_changes(isolated):
             "UPDATE demo_categories SET auto_resolution_allowed=false WHERE category_id='C003'"
         )
     )
-    assert client.patch(
+    resolved = client.patch(
         path,
         headers=officer,
         json={"status": "Resolved", "resolution_note": "Inspected and repaired."},
-    ).status_code in (403, 404)
+    )
+    assert resolved.status_code == 200, resolved.text
     assert (
         conn.scalar(text("SELECT status FROM complaints WHERE id=:id"), {"id": cid})
-        == "In Progress"
+        == "Resolved"
     )
 
 

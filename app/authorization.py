@@ -79,7 +79,7 @@ def unrestricted_complaint():
     return text("""NOT complaints.restricted AND NOT EXISTS (
         SELECT FROM category_policy m
         WHERE m.mapped AND m.category_id=complaints.category_id
-        AND (m.sensitive OR m.identity_hiding OR NOT m.auto_resolution_allowed)
+        AND (m.sensitive OR m.identity_hiding)
     )""")
 
 
@@ -93,7 +93,7 @@ def protected(db, category_id, *, lock=False):
     return bool(
         db.scalar(
             text("""
-        SELECT m.sensitive OR m.identity_hiding OR NOT m.auto_resolution_allowed
+        SELECT m.sensitive OR m.identity_hiding
         FROM category_policy m
         WHERE m.category_id = :id AND m.mapped
     """),

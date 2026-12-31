@@ -6,6 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.ai.extraction import extract_complaint
@@ -135,3 +136,71 @@ def test_ready_preview_submits_without_catalog_mismatch(test_env, monkeypatch, c
         "SELECT queue FROM complaint_policy_decisions WHERE complaint_id = %s", (created.json()["id"],)
     ).scalar_one()
     assert decision == queue
+
+
+def test_offline_footpath_intake_is_classified_without_false_review(test_env, monkeypatch):
+    client, connection = test_env
+    seed_official_data(connection)
+    citizen = register_citizen(client, "footpath_intake")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    preview = client.post("/intake/extract", headers=citizen, json={
+        "text": "I have a damaged footpath in my area"})
+    assert preview.status_code == 200, preview.text
+    body = preview.json()
+    assert body["draft"]["category_code"] == "C002"
+    assert body["requires_review"] is False
+    created = client.post("/intake/confirm", headers=citizen, json={
+        "report_id": body["report_id"],
+        "confirmed": True,
+        "payload": {
+            "title": body["draft"]["title"],
+            "description": "I have a damaged footpath in my area",
+            "category_code": "C002",
+            "location": {"locality": "Bus Stand", "taluka": "Bhokar", "pincode": "431801"},
+            "urgency": 3,
+        },
+    })
+    assert created.status_code == 201, created.text
+    complaint_id = created.json()["id"]
+    assert connection.execute(
+        text("SELECT restricted FROM complaints WHERE id = :id"), {"id": complaint_id}
+    ).scalar() is False
+    assert connection.execute(text(
+        "SELECT queue FROM complaint_policy_decisions WHERE complaint_id = :id"
+    ), {"id": complaint_id}).scalar_one() == "ROUTINE"
+
+
+def test_intake_review_flag_uses_human_not_restricted_queue(test_env, monkeypatch):
+    client, connection = test_env
+    seed_official_data(connection)
+    citizen = register_citizen(client, "intake_needs_review")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    preview = client.post("/intake/extract", headers=citizen, json={
+        "text": "Water supply has stopped in our lane for three days"})
+    assert preview.status_code == 200, preview.text
+    body = preview.json()
+    assert body["requires_review"] is True
+    assert body["draft"]["category_code"] is None
+
+    created = client.post("/intake/confirm", headers=citizen, json={
+        "report_id": body["report_id"],
+        "confirmed": True,
+        "payload": {
+            "title": "Irregular water supply",
+            "description": "Water supply has stopped in our lane for three days",
+            "category_code": "C004",
+            "location": {"locality": "Bus Stand", "taluka": "Bhokar", "pincode": "431801"},
+            "urgency": 3,
+        },
+    })
+    assert created.status_code == 201, created.text
+    complaint_id = created.json()["id"]
+    assert connection.execute(
+        text("SELECT restricted FROM complaints WHERE id = :id"), {"id": complaint_id}
+    ).scalar() is False
+    decision = connection.execute(text(
+        "SELECT queue, reason_code FROM complaint_policy_decisions WHERE complaint_id = :id"
+    ), {"id": complaint_id}).one()
+    assert tuple(decision) == ("HUMAN_REVIEW", "INTAKE_REQUIRES_REVIEW")

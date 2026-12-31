@@ -27,7 +27,7 @@ from app.transcription import transcribe as transcribe_text, english_title
 from app.ai.intake import build_preview, load_intake_categories
 from app.ai.urgency import suggest_urgency
 from app.ai.llm import create_client, LLMError
-from app.ai.schemas import ComplaintDraft, ComplaintPreview, IntakeRequest
+from app.ai.schemas import ComplaintDraft, ComplaintPreview, IntakeRequest, draft_model_for
 from app.ai.speech import MAX_SPEECH_CHARS, speech_model, speech_voice, synthesize
 from app.ai.transcription import MAX_AUDIO_BYTES, AudioRejected, transcribe_audio, transcribe_model
 from app.authorization import authorize, protected
@@ -59,6 +59,7 @@ HINTS = {
     "water_leakage": r"(?:water|pipe|पाणी|पानी|पाण्य|पाइप|पाईप|जल|paani|pani|nal|pipeline).{0,50}(?:leak|burst|broken|गळ|बह|फुट|फट|लीक|रिस|toot|tut|phat|fat|phut|futl|gal|beh)|(?:leak|burst|broken).{0,20}(?:water|pipe)",
     "low_water_pressure": r"low water pressure|कम दबाव|कमी दाब|pressure (?:kam|kami|low)",
     "streetlight": r"street ?light|पथदिव|स्ट्रीट लाइट|(?:street|gali|galli|rasta|road)\S* (?:ki |chi |la )?(?:light|batti)|batti (?:band|kharab)",
+    "C002": r"\b(?:footpath|sidewalk|pavement)\b|फुटपाथ|पादचारी मार्ग",
     "pothole": r"pothole|खड्ड|गड्ढ|gaddh?a|khadd?a",
     "garbage": r"garbage|rubbish|कचरा|कूड़ा|kachr?a|kooda|kuda",
     "drainage": r"drain|नाली|गटार|naali|nali|gatar|gutter",
@@ -145,7 +146,8 @@ def local_draft(value, catalog):
         if location[field] and not location[field].isascii():
             place = transcribe_text(location[field])
             location[field] = place if 2 <= len(place) <= 100 else None
-    return ComplaintDraft(
+    draft_schema = draft_model_for(tuple(sorted(catalog))) if catalog else ComplaintDraft
+    return draft_schema(
         title=title,
         description=f"Reported issue: {title}" if title else None,
         category_code=code,
