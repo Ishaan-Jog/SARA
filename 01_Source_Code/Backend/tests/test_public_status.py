@@ -128,7 +128,7 @@ def test_public_status_lookup_returns_only_non_sensitive_fields(test_env, monkey
     client, _ = test_env
     reg = client.post(
         "/auth/register",
-        json={"username": "public_status_citizen", "password": TEST_PASSWORD},
+        json={"username": "public_status_citizen", "password": TEST_PASSWORD, "name": "Public Status Citizen", "phone": "9876500011"},
     )
     assert reg.status_code == 201, reg.text
     citizen_headers = _login(client, "public_status_citizen")
