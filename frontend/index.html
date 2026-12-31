@@ -6,6 +6,37 @@
     <meta name="description" content="SARA helps citizens report civic problems in their own language and follow them to resolution." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>SARA grievance redressal</title>
+    <script>
+      (function () {
+        try {
+          var root = document.documentElement;
+          var savedTheme = localStorage.getItem("sara.theme");
+          var isDark = savedTheme === "dark" || (!savedTheme && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          if (isDark) root.classList.add("dark");
+          root.dataset.theme = isDark ? "dark" : "light";
+
+          var raw = localStorage.getItem("sara.accessibility");
+          if (raw) {
+            var a = JSON.parse(raw);
+            if (a.highContrast) root.classList.add("a11y-high-contrast");
+            else if (a.darkContrast) root.classList.add("a11y-dark-contrast");
+            if (a.highlightLinks) root.classList.add("a11y-highlight-links");
+            if (a.invert) root.classList.add("a11y-invert");
+            if (a.saturation === "low") root.classList.add("a11y-saturation-low");
+            if (a.saturation === "high") root.classList.add("a11y-saturation-high");
+            if (a.lineHeight === "relaxed") root.classList.add("a11y-line-height-relaxed");
+            if (a.lineHeight === "loose") root.classList.add("a11y-line-height-loose");
+            if (a.textSpacing === "wide") root.classList.add("a11y-text-spacing-wide");
+            if (a.textSpacing === "wider") root.classList.add("a11y-text-spacing-wider");
+            if (a.bigCursor) root.classList.add("a11y-big-cursor");
+            if (a.hideImages) root.classList.add("a11y-hide-images");
+            if (typeof a.textScale === "number" && a.textScale >= 87.5 && a.textScale <= 137.5 && a.textScale !== 100) {
+              root.style.fontSize = a.textScale + "%";
+            }
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

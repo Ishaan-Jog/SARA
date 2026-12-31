@@ -74,24 +74,34 @@ export function Overview() {
 }
 
 function MiniBars({ data, horizontal = false }: { data: { name: string; count: number }[]; horizontal?: boolean }) {
+  const tooltipStyle = {
+    backgroundColor: "var(--chart-tooltip-bg)",
+    borderColor: "var(--color-line)",
+    borderRadius: "var(--radius-control)",
+    color: "var(--color-ink)",
+  };
+  const labelStyle = { color: "var(--color-ink)", fontWeight: 600 };
+  const itemStyle = { color: "var(--color-ink)" };
+  const cursorStyle = { fill: "var(--chart-cursor)" };
+
   return (
     <div className="h-64" role="img" aria-label={data.map((d) => `${d.name}: ${d.count}`).join(", ")}>
       <ResponsiveContainer>
         {horizontal ? (
           <BarChart data={data} layout="vertical" margin={{ left: 8, right: 16 }}>
-            <CartesianGrid horizontal={false} stroke="#E8EDF3" />
-            <XAxis type="number" allowDecimals={false} tick={{ fill: "#5F6E83", fontSize: 13 }} />
-            <YAxis type="category" dataKey="name" width={170} tick={{ fill: "#192A41", fontSize: 13 }} />
-            <Tooltip cursor={{ fill: "#EAF1F8" }} />
-            <Bar dataKey="count" fill="#315E91" radius={[0, 4, 4, 0]} barSize={18} />
+            <CartesianGrid horizontal={false} stroke="var(--chart-grid)" />
+            <XAxis type="number" allowDecimals={false} tick={{ fill: "var(--color-muted)", fontSize: 13 }} stroke="var(--chart-grid)" />
+            <YAxis type="category" dataKey="name" width={170} tick={{ fill: "var(--color-ink)", fontSize: 13 }} stroke="var(--chart-grid)" />
+            <Tooltip cursor={cursorStyle} contentStyle={tooltipStyle} labelStyle={labelStyle} itemStyle={itemStyle} />
+            <Bar dataKey="count" fill="var(--color-primary)" radius={[0, 4, 4, 0]} barSize={18} />
           </BarChart>
         ) : (
           <BarChart data={data} margin={{ right: 8 }}>
-            <CartesianGrid vertical={false} stroke="#E8EDF3" />
-            <XAxis dataKey="name" tick={{ fill: "#192A41", fontSize: 13 }} interval={0} />
-            <YAxis allowDecimals={false} tick={{ fill: "#5F6E83", fontSize: 13 }} width={32} />
-            <Tooltip cursor={{ fill: "#EAF1F8" }} />
-            <Bar dataKey="count" fill="#168B82" radius={[4, 4, 0, 0]} barSize={36} />
+            <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
+            <XAxis dataKey="name" tick={{ fill: "var(--color-ink)", fontSize: 13 }} interval={0} stroke="var(--chart-grid)" />
+            <YAxis allowDecimals={false} tick={{ fill: "var(--color-muted)", fontSize: 13 }} width={32} stroke="var(--chart-grid)" />
+            <Tooltip cursor={cursorStyle} contentStyle={tooltipStyle} labelStyle={labelStyle} itemStyle={itemStyle} />
+            <Bar dataKey="count" fill="var(--color-teal)" radius={[4, 4, 0, 0]} barSize={36} />
           </BarChart>
         )}
       </ResponsiveContainer>
