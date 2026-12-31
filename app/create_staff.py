@@ -21,6 +21,7 @@ parser.add_argument(
     default=None
 )
 
+parser.add_argument("--language", choices=("en", "hi", "mr"), default="en")
 args = parser.parse_args()
 
 if args.role == "officer" and not args.department:
@@ -56,6 +57,7 @@ try:
             username=data.username,
             password_hash=hash_password(data.password),
             role=args.role,
+            preferred_language=args.language,
             department_id=department_id
         )
 

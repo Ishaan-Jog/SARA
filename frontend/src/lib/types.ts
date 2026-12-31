@@ -6,6 +6,7 @@ export type Queue = "ROUTINE" | "HUMAN_REVIEW" | "RESTRICTED_REVIEW";
 export type Language = "english" | "marathi" | "hindi" | "mixed" | "unknown";
 
 export interface User {
+  preferred_language: import("./i18n").Lang;
   id: number;
   username: string;
   role: Role;

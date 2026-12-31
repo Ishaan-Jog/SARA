@@ -122,8 +122,12 @@ export const api = {
   // auth
   login: (username: string, password: string) =>
     request<{ access_token: string }>("/auth/login", { method: "POST", json: { username, password } }),
-  register: (username: string, password: string) =>
-    request<User>("/auth/register", { method: "POST", json: { username, password } }),
+  register: (username: string, password: string, preferred_language: User["preferred_language"]) =>
+    request<User>("/auth/register", { method: "POST", json: { username, password, preferred_language } }),
+  updateLanguage: (preferred_language: User["preferred_language"]) =>
+    request<User>("/auth/me", { method: "PATCH", json: { preferred_language } }),
+  transcribeFields: (fields: Partial<Record<"title" | "locality" | "taluka", string>>) =>
+    request<Record<"title" | "locality" | "taluka", string | null>>("/intake/transcribe-fields", { method: "POST", json: fields }),
   me: () => request<User>("/auth/me"),
 
   // catalog

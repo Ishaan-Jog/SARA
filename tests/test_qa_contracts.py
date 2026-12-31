@@ -10,7 +10,7 @@ from sqlalchemy import text
 from app.ai.similarity import cosine_distance, cosine_scores, cosine_similarity
 from app.ai.urgency import PRIORITY_BASE, suggest_urgency
 from app.followups import compute_missing_fields, to_complaint_create
-from app.schemas import RegisterRequest
+from app.schemas import ComplaintCreate, RegisterRequest
 from main import app
 from tests.test_api import register_citizen, test_env  # noqa: F401
 from tests.test_backend_core import seed_official_data
@@ -60,6 +60,45 @@ def test_registration_bounds(un, pw, valid):
 def test_draft_conversion_revalidates(field, value):
     with pytest.raises(ValidationError):
         to_complaint_create({**FLAT, field: value, "skipped": [field]})
+
+
+def test_transcription_preserves_original_description():
+    body = {
+        "title": "Water leakage",
+        "description": "पाणी येत नाही",
+        "category_code": "C003",
+        "location": {"locality": "Bus Stand", "taluka": "Bhokar", "pincode": "431801"},
+        "urgency": 3,
+    }
+    assert ComplaintCreate.model_validate(body).description == "पाणी येत नाही"
+    for field, value in (
+
+        ("category_code", "पाणी"),
+        ("ai_formatted_description", "पाणी गळती"),
+    ):
+        with pytest.raises(ValidationError):
+            ComplaintCreate.model_validate({**body, field: value})
+    result = ComplaintCreate.model_validate({
+        **body, "title": "पाणी गळती",
+        "location": {"locality": "चिंचवड", "taluka": "भोकर", "pincode": "४३१८०१"},
+    })
+    assert result.title == "Water leakage"
+    assert result.description == body["description"]
+    assert result.location.model_dump() == {"locality": "Chinchwad", "taluka": "Bhokar", "pincode": "431801"}
+
+
+def test_profile_language_is_owner_only(test_env):
+    client, _ = test_env
+    first = register_citizen(client, "language_first")
+    second = register_citizen(client, "language_second")
+    for invalid in ({"preferred_language": "fr"}, {"preferred_language": "hi", "role": "admin"}):
+        assert client.patch("/auth/me", headers=first, json=invalid).status_code == 422
+    assert client.patch("/auth/me", headers=first, json={"preferred_language": "mr"}).status_code == 200
+    assert client.get("/auth/me", headers=first).json()["preferred_language"] == "mr"
+    assert client.get("/auth/me", headers=second).json()["preferred_language"] == "en"
+    response = client.post("/intake/transcribe-fields", headers=first,
+                           json={"locality": "शिवाजी नगर", "taluka": "हवेली"})
+    assert response.json() == {"title": None, "locality": "Shivaji Nagar", "taluka": "Haveli"}
 
 
 @pytest.mark.parametrize("skipped", [None, True, "pincode", {}, [], ["title"], ["pincode"]])

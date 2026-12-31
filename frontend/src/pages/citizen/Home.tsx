@@ -67,24 +67,30 @@ export function Home() {
 
 /** A static example of what the assistant does. Clearly marked; not live data. */
 function HeroExample() {
+  const { t, lang } = useI18n();
+  const example = {
+    en: ["Bhokar, typed in Marathi", "Problem", "Where", "Goes to", "Example only. Your own report is shown to you before anything is sent."],
+    hi: ["भोकर, मराठी में लिखा गया", "समस्या", "स्थान", "विभाग", "यह एक उदाहरण है। भेजने से पहले आप अपनी शिकायत जाँच सकते हैं।"],
+    mr: ["भोकर, मराठीत लिहिलेले", "समस्या", "ठिकाण", "विभाग", "हे उदाहरण आहे. पाठवण्यापूर्वी तुम्हाला तुमची तक्रार तपासता येईल."],
+  }[lang];
   return (
-    <figure aria-label="Example: a message in Marathi becomes a structured complaint" className="relative">
+    <figure aria-label={example[0]} className="relative">
       <div className="rounded-2xl bg-navy p-5 text-white shadow-[0_24px_60px_-30px_rgba(23,43,77,0.55)] sm:p-6">
         <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-4 py-3 text-[1.05rem] leading-relaxed">
           बस स्थानकाजवळ पाण्याची पाईपलाईन फुटली आहे, दोन दिवसांपासून पाणी वाहून जात आहे.
         </div>
-        <p className="mt-2 text-right text-sm text-white/60">Bhokar, typed in Marathi</p>
+        <p className="mt-2 text-right text-sm text-white/60">{example[0]}</p>
         <div className="mt-5 rounded-xl bg-white p-4 text-ink">
-          <p className="flex items-center gap-2 font-semibold text-navy"><Sparkles className="size-4 text-saffron" aria-hidden /> What SARA understood</p>
+          <p className="flex items-center gap-2 font-semibold text-navy"><Sparkles className="size-4 text-saffron" aria-hidden /> {t("understood_title")}</p>
           <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[0.95rem]">
-            <dt className="text-muted">Problem</dt><dd className="font-medium">Water pipeline leakage</dd>
-            <dt className="text-muted">Where</dt><dd className="font-medium">Near the bus stand, Bhokar</dd>
-            <dt className="text-muted">Urgency</dt><dd className="font-medium">Serious (4 of 5)</dd>
-            <dt className="text-muted">Goes to</dt><dd className="font-medium">Water Supply Department</dd>
+            <dt className="text-muted">{example[1]}</dt><dd className="font-medium">Water pipeline leakage</dd>
+            <dt className="text-muted">{example[2]}</dt><dd className="font-medium">Near the bus stand, Bhokar</dd>
+            <dt className="text-muted">{t("f_urgency")}</dt><dd className="font-medium">Serious (4 of 5)</dd>
+            <dt className="text-muted">{example[3]}</dt><dd className="font-medium">Water Supply Department</dd>
           </dl>
         </div>
       </div>
-      <figcaption className="mt-3 text-sm text-muted">Example only. Your own report is shown to you before anything is sent.</figcaption>
+      <figcaption className="mt-3 text-sm text-muted">{example[4]}</figcaption>
     </figure>
   );
 }

@@ -1,8 +1,11 @@
-const dateFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" });
-const dateTimeFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const formats = (lang: string) => ({
+  date: new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", year: "numeric" }),
+  time: new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
+});
+const dates = { en: formats("en-IN"), mr: formats("mr-IN"), hi: formats("hi-IN") };
 
-export const fmtDate = (iso?: string | null) => (iso ? dateFmt.format(new Date(iso)) : "—");
-export const fmtDateTime = (iso?: string | null) => (iso ? dateTimeFmt.format(new Date(iso)) : "—");
+export const fmtDate = (iso?: string | null, lang: keyof typeof dates = "en") => (iso ? dates[lang].date.format(new Date(iso)) : "—");
+export const fmtDateTime = (iso?: string | null, lang: keyof typeof dates = "en") => (iso ? dates[lang].time.format(new Date(iso)) : "—");
 export const pct = (v?: number | null) => (v === null || v === undefined ? "—" : `${Math.round(v * 100)}%`);
 
 export function hoursUntil(iso?: string | null): number | null {

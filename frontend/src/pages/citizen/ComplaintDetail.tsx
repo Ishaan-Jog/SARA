@@ -27,7 +27,7 @@ function timeline(c: Complaint, t: (k: TKey) => string) {
 
 export function ComplaintDetail() {
   const { id } = useParams();
-  const { t, status } = useI18n();
+  const { t, lang, status } = useI18n();
   const { data: c, error, loading, reload, setData } = useLoad(() => api.complaint(Number(id)), [id]);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState<"yes" | "no" | null>(null);
@@ -100,8 +100,8 @@ export function ComplaintDetail() {
                 <dt className="text-muted">{t("f_department")}</dt><dd>{c.department}</dd>
                 <dt className="text-muted">{t("detail_location")}</dt><dd>{[c.location.locality, c.location.taluka, c.location.pincode].filter(Boolean).join(", ")}</dd>
                 <dt className="text-muted">{t("f_urgency")}</dt><dd>{c.urgency} / 5</dd>
-                <dt className="text-muted">{t("success_date")}</dt><dd>{fmtDate(c.created_at)}</dd>
-                {c.sla_deadline && !["Resolved", "Closed"].includes(c.status) && <><dt className="text-muted">{t("detail_deadline")}</dt><dd>{fmtDateTime(c.sla_deadline)}</dd></>}
+                <dt className="text-muted">{t("success_date")}</dt><dd>{fmtDate(c.created_at, lang)}</dd>
+                {c.sla_deadline && !["Resolved", "Closed"].includes(c.status) && <><dt className="text-muted">{t("detail_deadline")}</dt><dd>{fmtDateTime(c.sla_deadline, lang)}</dd></>}
                 {c.resolution_note && c.status !== "Resolved" && <><dt className="text-muted">{t("detail_note")}</dt><dd>{c.resolution_note}</dd></>}
               </dl>
             </section>
@@ -116,7 +116,7 @@ export function ComplaintDetail() {
                       : <span className="relative mt-0.5 flex size-4.5 shrink-0 items-center justify-center rounded-full bg-success text-white"><Check className="size-3" aria-hidden /></span>}
                     <div>
                       <p className={s.current ? "font-semibold text-navy" : ""}>{s.label}</p>
-                      {s.at && <p className="text-sm text-muted">{fmtDateTime(s.at)}</p>}
+                      {s.at && <p className="text-sm text-muted">{fmtDateTime(s.at, lang)}</p>}
                     </div>
                   </li>
                 ))}
