@@ -32,6 +32,7 @@ import type {
   PolicyVersionRow,
   Preview,
   ProcessResult,
+  PublicStatusResult,
   ReviewItem,
   SavedDraft,
   SecurityEvent,
@@ -111,6 +112,27 @@ function safeJson(text: string): unknown {
   }
 }
 
+async function requestPublic<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  let body = init.body;
+  if (init.json !== undefined) {
+    headers.set("Content-Type", "application/json");
+    body = JSON.stringify(init.json);
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${BASE}${path}`, { ...init, headers, body });
+  } catch {
+    throw new ApiError(0, messageFrom(0, null));
+  }
+  const text = await response.text();
+  const data = text ? safeJson(text) : null;
+  if (!response.ok) {
+    throw new ApiError(response.status, messageFrom(response.status, data), data);
+  }
+  return data as T;
+}
+
 const q = (params: Record<string, string | number | boolean | undefined | null>) => {
   const search = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== "") search.set(k, String(v));
@@ -133,6 +155,13 @@ export const api = {
   // catalog
   categories: () => request<Category[]>("/categories"),
   departments: () => request<Department[]>("/departments"),
+
+  // public status lookup (no auth required)
+  publicStatus: (registration_number: string, recaptcha_token: string) =>
+    requestPublic<PublicStatusResult>("/api/public/status", {
+      method: "POST",
+      json: { registration_number, recaptcha_token },
+    }),
 
   // intake
   extract: (text: string, latest?: string) =>

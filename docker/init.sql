@@ -28,7 +28,11 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_app;
 \i /migrations/013_reopen_escalation.sql
 \i /migrations/014_active_policy_flags.sql
 \i /migrations/015_description_length.sql
+<<<<<<< HEAD
 \i /migrations/016_language.sql
+=======
+\i /migrations/016_registration_number.sql
+>>>>>>> 74b217e (feat: add atomic registration counter and reCAPTCHA v2 public status lookup)
 
 \connect sara_test
 \i /bootstrap/schema.sql
@@ -49,4 +53,8 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_tester;
 \i /migrations/013_reopen_escalation.sql
 \i /migrations/014_active_policy_flags.sql
 \i /migrations/015_description_length.sql
+<<<<<<< HEAD
 \i /migrations/016_language.sql
+=======
+\i /migrations/016_registration_number.sql
+>>>>>>> 74b217e (feat: add atomic registration counter and reCAPTCHA v2 public status lookup)

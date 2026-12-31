@@ -46,6 +46,7 @@ export interface ComplaintCreate {
 
 export interface Complaint {
   id: number;
+  registration_number?: string;
   title: string;
   description: string;
   location: Location;
@@ -592,4 +593,21 @@ export interface PolicyQuestion {
   min?: number;
   max?: number;
   error?: string | null;
+}
+
+// Public CPGRAMS-style grievance status lookup (no auth required)
+export interface PublicStatusTimelineItem {
+  status: string;
+  timestamp: string;
+  remark?: string | null;
+}
+
+export interface PublicStatusResult {
+  registration_number: string;
+  status: ComplaintStatus;
+  category: string | null;
+  department: string | null;
+  created_at: string;
+  updated_at: string;
+  timeline: PublicStatusTimelineItem[];
 }

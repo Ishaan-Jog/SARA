@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseAnswer } from "../src/lib/parseAnswer.ts";
-import { fmtDate, fmtDateTime, hoursUntil, relativeDeadline, humanize, pct } from "../src/lib/format.ts";
+import { fmtDate, fmtDateTime, hoursUntil, relativeDeadline, humanize, pct, normalizeRegistrationNumber } from "../src/lib/format.ts";
 
 for (const [input, asked, expected] of [
   ["Chinchwad, Pune, 411033", "locality", {locality:"Chinchwad", taluka:"Pune", pincode:"411033"}],
@@ -36,4 +36,10 @@ test("SLA display cutovers", t => {
   for (const [h,label] of [[-48,"overdue by 2 days"],[-1,"overdue by 1 h"],[47,"due in 47 h"],[48,"due in 2 days"]]) {
     assert.equal(relativeDeadline(new Date(h*3600000).toISOString()),label);
   }
+});
+test("normalizeRegistrationNumber", () => {
+  assert.equal(normalizeRegistrationNumber("  sara-2026-k7m4p9  "), "SARA-2026-K7M4P9");
+  assert.equal(normalizeRegistrationNumber("sara 2026 abcd23"), "SARA2026ABCD23");
+  assert.equal(normalizeRegistrationNumber(null), "");
+  assert.equal(normalizeRegistrationNumber(""), "");
 });

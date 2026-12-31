@@ -157,6 +157,7 @@ class ComplaintCreate(ComplaintBase):
 
 class ComplaintResponse(ComplaintBase):
     id: int
+    registration_number: str
     category_code: str | None
     department: str
     status: ComplaintStatus

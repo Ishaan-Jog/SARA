@@ -5,6 +5,7 @@ from app.schemas import ComplaintResponse, Location
 def to_complaint_response(complaint: Complaint, *, hidden=False) -> ComplaintResponse:
     return ComplaintResponse(
         id=complaint.id,
+        registration_number=complaint.registration_number,
         title="Protected report" if hidden else plain(complaint.title),
         # The citizen's words exactly as typed (React escapes them on screen). Masking
         # is for AI inputs and public views, not for the owner or the officer.

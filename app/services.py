@@ -1,4 +1,5 @@
 from datetime import datetime, timezone, timedelta
+import secrets
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from app.authorization import authorize, protected
@@ -112,6 +113,21 @@ def register_complaint(
         return register_in_transaction(db, data, user, report_id=report_id)
 
 
+def _next_registration_number(db: Session, year: int) -> str:
+    """Atomically allocate the next year-scoped sequential registration number."""
+    seq = db.execute(
+        text("""
+            INSERT INTO registration_counters (year, last_number)
+            VALUES (:year, 1)
+            ON CONFLICT (year)
+            DO UPDATE SET last_number = registration_counters.last_number + 1
+            RETURNING last_number
+        """),
+        {"year": year},
+    ).scalar_one()
+    return f"SARA-{year}-{seq:06d}"
+
+
 def register_in_transaction(
     db: Session, data: ComplaintCreate, user: User, *, report_id=None
 ):
@@ -167,6 +183,7 @@ def register_in_transaction(
         ai_meta["ai_formatted_description"] = data.ai_formatted_description.strip()
 
     complaint = Complaint(
+        registration_number=_next_registration_number(db, now.year),
         restricted=restricted,
         title=data.title,
         description=data.description,

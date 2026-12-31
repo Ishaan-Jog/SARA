@@ -13,6 +13,7 @@ import { Profile } from "./pages/Profile";
 import { Report } from "./pages/citizen/Report";
 import { MyComplaints } from "./pages/citizen/MyComplaints";
 import { ComplaintDetail } from "./pages/citizen/ComplaintDetail";
+import { PublicStatus } from "./pages/citizen/Status";
 
 // Staff screens (and the charts library) load only when staff open them.
 const Overview = lazy(() => import("./pages/staff/Overview").then((m) => ({ default: m.Overview })));
@@ -47,6 +48,7 @@ export function App() {
       <Route element={<CitizenLayout />}>
         <Route index element={<Home />} />
         <Route path="signin" element={<SignIn />} />
+        <Route path="status" element={<PublicStatus />} />
         <Route path="help" element={<Help />} />
         <Route path="profile" element={<RequireRole roles={["citizen", "officer", "admin"]}><Profile /></RequireRole>} />
         <Route path="report" element={<RequireRole roles={["citizen"]}><Report /></RequireRole>} />
