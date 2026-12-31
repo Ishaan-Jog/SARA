@@ -29,6 +29,7 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_app;
 \i /migrations/014_active_policy_flags.sql
 \i /migrations/015_description_length.sql
 \i /migrations/016_language.sql
+\i /migrations/016_registration_number.sql
 \i /migrations/017_profiles.sql
 \i /migrations/018_complaint_metadata.sql
 
@@ -52,5 +53,6 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sara_tester;
 \i /migrations/014_active_policy_flags.sql
 \i /migrations/015_description_length.sql
 \i /migrations/016_language.sql
+\i /migrations/016_registration_number.sql
 \i /migrations/017_profiles.sql
 \i /migrations/018_complaint_metadata.sql

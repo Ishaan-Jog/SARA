@@ -3,6 +3,7 @@ from datetime import datetime
 
 from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import (
+    Integer,
     Integer, String, Text, DateTime,
     Boolean, ForeignKey, Identity,
     func, text, CheckConstraint, CHAR
@@ -102,6 +103,10 @@ class Complaint(Base):
         Integer, Identity(always=True), primary_key=True
     )
 
+    registration_number: Mapped[str] = mapped_column(
+        Text, unique=True, nullable=False, index=True
+    )
+
     title: Mapped[str] = mapped_column(String(100))
     description: Mapped[str] = mapped_column(Text)
 
@@ -165,6 +170,13 @@ class Complaint(Base):
         back_populates="complaint",
         passive_deletes="all"
     )
+
+
+class RegistrationCounter(Base):
+    __tablename__ = "registration_counters"
+
+    year: Mapped[int] = mapped_column(Integer, primary_key=True)
+    last_number: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
 class AuditLog(Base):

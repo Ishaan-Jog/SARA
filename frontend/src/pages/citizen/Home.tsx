@@ -1,8 +1,10 @@
 import { Link } from "react-router-dom";
 import { Building2, CheckCircle2, Eye, Languages, MessageSquareText, ShieldCheck, Sparkles, UserCheck } from "lucide-react";
+import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 
 export function Home() {
+  const { user } = useAuth();
   const { t } = useI18n();
   const steps = [
     { icon: MessageSquareText, title: t("how_1_t"), body: t("how_1_b") },
@@ -27,7 +29,7 @@ export function Home() {
             <p className="mt-5 max-w-xl text-lg text-muted sm:text-xl">{t("hero_body")}</p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link to="/report" className="inline-flex h-13 items-center rounded-lg bg-primary px-6 text-lg font-semibold text-white hover:bg-primary-dark">{t("hero_cta")}</Link>
-              <Link to="/my" className="inline-flex h-13 items-center rounded-lg border border-line px-6 text-lg font-semibold text-primary hover:border-primary hover:bg-sky">{t("hero_cta2")}</Link>
+              <Link to={user ? "/my" : "/status"} className="inline-flex h-13 items-center rounded-lg border border-line px-6 text-lg font-semibold text-primary hover:border-primary hover:bg-sky">{t("hero_cta2")}</Link>
             </div>
           </div>
           <HeroExample />

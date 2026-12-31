@@ -24,3 +24,7 @@ export function relativeDeadline(iso?: string | null): string {
 /** Machine codes like ELIGIBLE_ROUTINE or work_order_dispatched → readable words. */
 export const humanize = (code?: string | null) =>
   code ? code.replace(/[_.]+/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase()) : "—";
+
+/** Trim and uppercase a public registration number before lookup. */
+export const normalizeRegistrationNumber = (value?: string | null) =>
+  value ? value.trim().replace(/\s+/g, "").toUpperCase() : "";

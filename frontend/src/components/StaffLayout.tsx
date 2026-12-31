@@ -64,6 +64,7 @@ export function StaffLayout() {
         <div className="ml-auto flex items-center gap-1.5">
           <ThemeToggle light />
           <AccessibilityMenu light />
+          <Link to="/profile" className="hidden text-sm text-white/80 sm:inline">{user?.username}</Link>
           <AccountMenu light onOpen={() => setOpen(false)} />
         </div>
       </header>
@@ -90,6 +91,7 @@ export function StaffLayout() {
     </div>
   );
 }
+
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: React.ReactNode }) {
   return (
