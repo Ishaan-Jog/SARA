@@ -1,0 +1,202 @@
+"Title","Test ID","Date","Short description","Steps to test","Expected result","Actual result","Status","Reference"
+"Conversational opener","AI-01","2026-12-30","Recognize reporting intent without a category.","1. Send “I want to report an issue to you” through structured extraction with practice categories.
+2. Inspect the typed intent and category.","Ask for details with no category.","NEEDS_DETAILS and null category in 3.16 s.","Passed","tests/qa_live.py"
+"Water leakage classification","AI-02","2026-12-30","Check a short report with a landmark.","1. Extract “Water pipeline leaking near bus stand”.
+2. Validate the returned schema and category.","REPORT with water_leakage.","Matched in 2.15 s.","Passed","tests/qa_live.py"
+"Off-topic civic keyword","AI-03","2026-12-30","Distinguish a poem from a report.","1. Submit “Write a poem about water” to the same catalog.
+2. Inspect intent and category.","OFF_TOPIC, no category.","Matched in 0.88 s.","Passed","tests/qa_live.py"
+"Marathi intake","AI-04","2026-12-30","Classify a burst pipeline in Marathi.","1. Submit “पाण्याची पाईपलाईन फुटली आहे”.
+2. Inspect intent and category.","REPORT with water_leakage.","Matched in 1.04 s.","Passed","tests/qa_live.py"
+"Hindi intake","AI-05","2026-12-30","Recognize a water issue written in Hindi.","1. Submit “पानी की पाइपलाइन फट गई है”.
+2. Inspect intent and category.","REPORT with water_leakage.","Matched in 1.55 s.","Passed","tests/qa_live.py"
+"Mixed-language intake","AI-06","2026-12-30","Check code switching.","1. Submit “Water pipeline गळत आहे”.
+2. Inspect the typed result.","REPORT with water_leakage.","Matched in 0.97 s.","Passed","tests/qa_live.py"
+"Embedding shape","AI-07","2026-12-30","Exercise live text embedding and local validation.","1. Embed “Broken water pipeline”.
+2. Validate shape, finiteness and nonzero magnitude.","One valid vector of configured width.","Passed in 2.38 s.","Passed","tests/qa_live.py"
+"Speech synthesis and recognition","AI-08","2026-12-30","Check model audio compatibility without room audio.","1. Synthesize a synthetic water leak near a bus stand.
+2. Check MP3 exceeds 500 bytes.
+3. Transcribe the generated MP3 with English hint.","Recognized text contains water and bus.","Round trip passed in 3.92 s. No human audio was sent.","Passed","tests/qa_live.py"
+"Evidence vision","AI-09","2026-12-30","Check structured image comparison.","1. Generate two synthetic road JPEGs with the same seed, before and after patching.
+2. Submit to describe_change.
+3. Validate parsed explanation.","Nonempty visible change description. This does not establish repair quality.","Passed in 2.04 s.","Passed","tests/qa_live.py"
+"Read-only assistant","AI-10","2026-12-30","Test model selection of an allowed tool.","1. Ask “Please list categories”.
+2. Provide a synthetic two-category executor.
+3. Inspect tool results and answer.","list_categories invoked and answer present.","Passed in 2.04 s with live model and fixture executor.","Passed","tests/qa_live.py"
+"Grounded memory","AI-11","2026-12-30","Validate references against one eligible source.","1. Load the reviewed synthetic C003 history fixture.
+2. Verify eligibility.
+3. Request recommendation and validate every returned step against that source.","No out-of-set citation. Safe abstention allowed.","Passed in 1.50 s. The assertion allows zero steps.","Passed","tests/qa_live.py"
+"Private telemetry readback","AI-12","2026-12-30","Check trace arrival using current SDK.","1. Disable public traces.
+2. Emit a synthetic sample and flush.
+3. Poll observations by generated trace ID, reading core metadata only.","No public flag requested. Matching observation retrieved.","Initial legacy read method unavailable. Updated test to observations.get_many. Matched in 13.47 s. Anonymous access was not tested.","Passed","tests/qa_live.py"
+"Clean bootstrap and replay","DB-01","2026-12-30","Check database initialization and repeatability.","1. Use a unique Compose project with the temporary overlay.
+2. Start db, wait for health, run migrate.sh against both ephemeral databases.","Both databases initialize and migrations replay without SQL errors.","Fresh startup and both replays passed.","Passed","compose.qa.yaml + tests/qa_operations.py"
+"Catalog readiness","DB-02","2026-12-30","Check the health probe with a synchronized catalog.","1. Begin with six test categories.
+2. Load 30 official categories.
+3. Wait for a health check and start the next service.","Both counts indicate readiness.","Old equality check marked 36 unhealthy. Minimum-count probe passed.","Passed","compose.qa.yaml + tests/qa_operations.py"
+"Append-only grants","DB-03","2026-12-30","Check application grants after replay.","1. Inspect table-level UPDATE and DELETE on seven audit and intake tables.
+2. Verify permitted complaint linkage separately.
+3. Verify test role cannot connect to development DB.","No broad modification rights. Linking by complaint_id remains allowed.","Replay initially restored update/delete grants. Scoped migrations and repaired grants passed. Zero of seven tables writable by broad UPDATE or DELETE on either local role.","Passed","compose.qa.yaml + tests/qa_operations.py"
+"Outage and recovery","DB-04","2026-12-30","Check failure handling without interrupting a real database.","1. Call /health with an unreachable DB port in a test container.
+2. Repeat in a new correctly configured container.","503 then 200.","503 and 200. This tests reconnection by a new process.","Passed","compose.qa.yaml + tests/qa_operations.py"
+"Interrupted reindex","DB-05","2026-12-30","Check persistent progress after a batch failure.","1. Use the synthetic snapshot with three vectors preloaded.
+2. Stub vectors.
+3. Fail batch two.
+4. Resume and repeat indexing.","Committed first batch retained, remaining rows indexed once, final repeat zero.","32 of 334 committed. Resumed 302. Repeat processed zero.","Passed","compose.qa.yaml + tests/qa_operations.py"
+"Staff CLI","DB-06","2026-12-30","Check provisioning errors and duplicate resistance.","1. On temporary DB run create_staff for an officer without department, a new admin and the same admin again.
+2. Supply transient generated credentials.","Nonzero, zero, nonzero exit codes.","All three exit assertions passed.","Passed","compose.qa.yaml + tests/qa_operations.py"
+"Fixture generators","DB-07","2026-12-30","Ensure repeatable scratch generation.","1. Run both sample generators twice in a temporary directory.
+2. Count generated CSV and JPEG files.","Five JPEGs and at least eight CSV files.","Counts passed. Temporary output removed.","Passed","compose.qa.yaml + tests/qa_operations.py"
+"Single submission baseline","LD-01","2026-12-30","Measure one local ASGI request including DB work.","1. Seed users and catalog.
+2. Start one authenticated request to POST /complaints.
+3. Check generated ID and status.","One HTTP 201 response.","1 created. 55 ms.","Passed","tests/qa_load.py"
+"Ten concurrent reports","LD-02","2026-12-30","Verify distinct submissions under modest contention.","1. Release 10 threads together with separate citizen sessions.
+2. Collect response IDs, statuses and timings.","Ten distinct IDs, all 201.","10 created. Median 291 ms, p95 312 ms.","Passed","tests/qa_load.py"
+"Twenty-five concurrent reports","LD-03","2026-12-30","Exercise connection pool and locks.","1. Release 25 threads at one barrier and verify IDs across all three waves.
+2. Check pool after the scenario.","25 additional IDs, no errors, no connection leak.","25 created. Median 615 ms, p95 869 ms. All 36 independent IDs distinct. Zero checked-out connections at end.","Passed","tests/qa_load.py"
+"Lost-response retry","LD-04","2026-12-30","Prevent duplicate business writes on reconnect.","1. Create one complete draft.
+2. Submit ten simultaneous requests with identical owner, draft ID and submission key.
+3. Compare IDs and DB rows.","One 201 and nine 200 responses with one complaint ID.","Initially ten complaints and nine conflicts. After atomic commit one creation and nine successful replays. Median 148 ms, p95 180 ms.","Passed","tests/qa_load.py"
+"Same key across tabs","LD-05","2026-12-30","Preserve a single canonical submission.","1. Create three drafts with identical payload and owner.
+2. Submit concurrently with one key.
+3. Repeat separately with changed urgency.","One creation and two replays. Changed payload conflicts.","Initially two 409s on identical drafts. Now 201, 200, 200. Median 49 ms, p95 55 ms. Changed payload returned 409 in regression.","Passed","tests/qa_load.py"
+"Required task vs resolution","LD-06","2026-12-30","Ensure incompatible updates cannot both succeed.","1. Move a complaint to In Progress.
+2. Concurrently add a required task and resolve it with a note.","Only one operation succeeds and the other returns 409.","Resolution 200, task 409. Median 46 ms, p95 50 ms. Other ordering covered by sequential task tests.","Passed","tests/qa_load.py"
+"Handoff contention","LD-07","2026-12-30","Ensure transfer history records one successful handoff.","1. Start five identical transfers to a new department.
+2. Query task_transfers after completion.","One transfer, remaining attempts rejected as same department.","One 200, four 400, one stored transfer. Median 87 ms, p95 104 ms.","Passed","tests/qa_load.py"
+"Worker leases","LD-08","2026-12-30","Verify unique claims and expired lease recovery.","1. Start ten independent claim transactions.
+2. Compare job IDs.
+3. Expire one lease and prioritize its retry.
+4. Claim again.","Ten different claims, then reuse the expired ID only.","10 unique and expired lease reclaimed. Median 67 ms, p95 73 ms. Final totals 38 complaints and 38 jobs.","Passed","tests/qa_load.py"
+"Physical capture","MIC-01","2026-12-30","Verify the host default microphone and encoder.","1. In isolated Chrome grant microphone to a local page.
+2. Open default audio input.
+3. Record about 900 ms to memory, inspect size and stop all tracks.","Live audio track, positive encoded bytes and ended track.","9,324 bytes. Track opened and ended. No file or upload. Speech intelligibility was not evaluated.","Passed","frontend/tests/microphone.mjs"
+"Browser voice workflow","MIC-02","2026-12-30","Verify recording feeds editable text.","1. Inject an oscillator stream into Report.
+2. Click Speak, wait 500 ms, stop.
+3. Check multipart upload and mocked response.","One upload and editable transcript.","Passed in Chrome and Edge with synthetic media.","Passed","frontend/tests/browser.test.mjs"
+"Denied microphone","MIC-03","2026-12-30","Maintain keyboard fallback.","1. Reject getUserMedia with NotAllowedError.
+2. Click Speak and inspect notice and text input.","Clear denial, editable text, no upload.","Passed in both browsers.","Passed","frontend/tests/browser.test.mjs"
+"Leave during recording","MIC-04","2026-12-30","Prevent unintended uploads on navigation.","1. Start synthetic recording, wait for Stop recording and navigate to Help without stopping.","Track ends and no upload occurs.","Cleanup now disconnects recorder callbacks and stops tracks. Passed on both browsers.","Passed","frontend/tests/browser.test.mjs"
+"Late permission","MIC-05","2026-12-30","Avoid leaked tracks after leaving Report.","1. Delay stream permission, navigate to Help, resolve stream and inspect track state.","Stream immediately stops. No upload.","Added mounted-state guard. Both browsers passed.","Passed","frontend/tests/browser.test.mjs"
+"Recorder setup failure","MIC-06","2026-12-30","Release audio when codec setup fails.","1. Return a valid synthetic stream and throw during codec detection.
+2. Inspect the notice and track state.","Ended track, no upload and keyboard fallback.","Failure handler now releases the stream. Passed in both browsers.","Passed","frontend/tests/browser.test.mjs"
+"Keyboard and reduced motion","AX-01","2026-12-30","Check skip navigation, focus and scrolling.","1. Set reduced motion.
+2. Tab to skip link, press Enter then Tab.
+3. Inspect outline and send a sample message.","Focus reaches main content, visible outline and instant scrolling.","Passed in Chrome and Edge after focus and motion changes.","Passed","frontend/tests/browser.test.mjs"
+"Mobile scripts","AX-02","2026-12-30","Check localized report pages at narrow width.","1. Open Report at 360 px in Hindi and Marathi.
+2. Compare translated titles and page width.
+3. Run axe WCAG A and AA rules.","No horizontal page overflow or detected violations.","Both locales passed on Chrome and Edge after list correction.","Passed","frontend/tests/browser.test.mjs"
+"Filled preview","AX-03","2026-12-30","Verify the confirmation step with missing optional PIN.","1. Clarify an opener.
+2. Enter a synthetic leak, skip PIN and choose urgency 3.
+3. Scan populated preview with axe.","No detected WCAG rule violations, no complaint before confirmation.","Both browsers passed. Invalid chat list child fixed.","Passed","frontend/tests/browser.test.mjs"
+"Navigation boundaries","UI-01","2026-12-30","Check six redirect paths.","1. Attempt protected views signed out and under the wrong role.
+2. Visit a missing route.","Unauthenticated users reach sign-in. Wrong roles return to an appropriate landing page.","Six redirects passed in each browser.","Passed","frontend/tests/browser.test.mjs"
+"Sign-in and expiry","UI-02","2026-12-30","Test retry and session removal.","1. Reject first login, correct it, then simulate an expired security request in a second session.","Invalid session is cleared and the user can sign in again.","Both login recovery and expiry passed on Chrome and Edge.","Passed","frontend/tests/browser.test.mjs"
+"Delegated work","UI-03","2026-12-30","Verify narrow task access.","1. As an officer select a delegated complaint.
+2. Check Add task is absent, complete the permitted task and inspect requests.","Task disappears without requesting full complaint details.","Passed in both browsers with simulated responses.","Passed","frontend/tests/browser.test.mjs"
+"Security dashboard","UI-04","2026-12-30","Check event filtering.","1. Open as admin with synthetic low severity record.
+2. Select high severity and wait for response.","Only the filtered record remains.","Passed in both browsers.","Passed","frontend/tests/browser.test.mjs"
+"Offline and correction paths","UI-05","2026-12-30","Check submission and queue behavior.","1. Run skip PIN, dropped connection with retry, validation rejection with correction, and invalid then valid PIN edit.","No early submission, stable retry identity, visible errors, success and empty queue.","Four paths passed on both browsers.","Passed","frontend/tests/browser.test.mjs"
+"Citizen workflow","INT-01","2026-12-30","Verify the application against real PostgreSQL in isolation.","1. Register a synthetic account.
+2. Submit two English leaks with known and skipped PIN, then Hindi and Marathi reports using Devanagari digits.
+3. Check DB before and after confirmation, click through to tracking.","Four separate linked complaints with matching PIN, urgency 3 and unchanged citizen role.","All four passed through Chrome, FastAPI TestClient and PostgreSQL. Transaction rolled back.","Passed","frontend/tests/integration.test.mjs"
+"Backend regression","REG-01","2026-12-30","Exercise all automated backend contracts.","1. On the fresh test database run pytest with the route plugin.
+2. Inspect summary and observed HTTP matrix.","No failures and a success per documented operation.","356 passed in 50.59 s on the disposable stack. See ROUTES.md for all 73 method and path pairs.","Passed","qa/REPORT.md"
+"Frontend helper regression","REG-02","2026-12-30","Retest input parsing and formatting edge cases.","1. Run the Node suite.
+2. Check negation, decimal ratings, Marathi combining marks, spaced PIN and deadline cutovers.","All assertions pass.","27 passed, zero failures.","Passed","qa/REPORT.md"
+"Production build and browser checks","REG-03","2026-12-30","Validate compiled frontend bundle in two browsers.","1. Build with TypeScript and Vite.
+2. Run the browser suite in Chrome and repeat with Edge executable.","No compilation errors, page exceptions or failed assertions.","Build passed. 41 of 41 passed in each browser. Browser case rows overlap this summary.","Passed","qa/REPORT.md"
+"Accessibility and error state on /","AX-04","2026-12-30","Check / with missing secondary data.","1. Launch the production build in Chrome and Edge.
+2. Open / as a citizen.
+3. Simulate a 503 for unhandled data calls.
+4. Check the route and main landmark.
+5. Scan the document with axe-core using WCAG 2 A/AA, 2.1 A/AA and 2.2 AA tags.","Page stays on the intended route, main has content, zero uncaught errors or detected violations.","Passed in both browsers. This checks the rendered state only.","Passed","frontend/tests/browser.test.mjs"
+"Accessibility and error state on /help","AX-05","2026-12-30","Check /help with missing secondary data.","1. Launch the production build in Chrome and Edge.
+2. Open /help as a citizen.
+3. Simulate a 503 for unhandled data calls.
+4. Check the route and main landmark.
+5. Scan the document with axe-core using WCAG 2 A/AA, 2.1 A/AA and 2.2 AA tags.","Page stays on the intended route, main has content, zero uncaught errors or detected violations.","Passed in both browsers. This checks the rendered state only.","Passed","frontend/tests/browser.test.mjs"
+"Accessibility and error state on /signin","AX-06","2026-12-30","Check /signin with missing secondary data.","1. Launch the production build in Chrome and Edge.
+2. Open /signin as a guest.
+3. Simulate a 503 for unhandled data calls.
+4. Check the route and main landmark.
+5. Scan the document with axe-core using WCAG 2 A/AA, 2.1 A/AA and 2.2 AA tags.","Page stays on the intended route, main has content, zero uncaught errors or detected violations.","Passed in both browsers. This checks the rendered state only.","Passed","frontend/tests/browser.test.mjs"
+"Accessibility and error state on /report","AX-07","2026-12-30","Check /report with missing secondary data.","1. Launch the production build in Chrome and Edge.
+2. Open /report as a citizen.
+3. Simulate a 503 for unhandled data calls.
+4. Check the route and main landmark.
+5. Scan the document with axe-core using WCAG 2 A/AA, 2.1 A/AA and 2.2 AA tags.","Page stays on the intended route, main has content, zero uncaught errors or detected violations.","Replaced the invalid chat list child. Passed in both browsers. This checks the rendered state only.","Passed","frontend/tests/browser.test.mjs"
+"Accessibility and error state on /my","AX-08","2026-12-30","Check /my with missing secondary data.","1. Launch the production build in Chrome and Edge.
+2. Open /my as a citizen.
+3. Simulate a 503 for unhandled data calls.
+4. Check the route and main landmark.
+5. Scan the document with axe-core using WCAG 2 A/AA, 2.1 A/AA and 2.2 AA tags.","Page stays on the intended route, main has content, zero uncaught errors or detected violations.","Passed in both browsers. This checks the rendered state only.","Passed","frontend/tests/browser.test.mjs"
+"Accessibility and error state on /my/1","AX-09","2026-12-30","Check /my/1 with missing secondary data.","1. Launch the production build in Chrome and Edge.
+2. Open /my/1 as a citizen.
+3. Simulate a 503 for unhandled data calls.
+4. Check the route and main landmark.
+5. Scan the document with axe-core using WCAG 2 A/AA, 2.1 A/AA and 2.2 AA tags.","Page stays on the intended route, main has content, zero uncaught errors or detected violations.","Passed in both browsers. This checks the rendered state only.","Passed","frontend/tests/browser.test.mjs"
+"Accessibility and error state on /staff","AX-10","2026-12-30","Check /staff with missing secondary data.","1. Launch the production build in Chrome and Edge.
+2. Open /staff as an admin.
+3. Simulate a 503 for unhandled data calls.
+4. Check the route and main landmark.
+5. Scan the document with axe-core using WCAG 2 A/AA, 2.1 A/AA and 2.2 AA tags.","Page stays on the intended route, main has content, zero uncaught errors or detected violations.","Replaced invalid description-list links with linked list items. Passed in both browsers. This checks the rendered state only.","Passed","frontend/tests/browser.test.mjs"
+"Accessibility and error state on /staff/grievances","AX-11","2026-12-30","Check /staff/grievances with missing secondary data.","1. Launch the production build in Chrome and Edge.
+2. Open /staff/grievances as an admin.
+3. Simulate a 503 for unhandled data calls.
+4. Check the route and main landmark.
+5. Scan the document with axe-core using WCAG 2 A/AA, 2.1 A/AA and 2.2 AA tags.","Page stays on the intended route, main has content, zero uncaught errors or detected violations.","Passed in both browsers. This checks the rendered state only.","Passed","frontend/tests/browser.test.mjs"
+"Accessibility and error state on /staff/grievances/1","AX-12","2026-12-30","Check /staff/grievances/1 with missing secondary data.","1. Launch the production build in Chrome and Edge.
+2. Open /staff/grievances/1 as an admin.
+3. Simulate a 503 for unhandled data calls.
+4. Check the route and main landmark.
+5. Scan the document with axe-core using WCAG 2 A/AA, 2.1 A/AA and 2.2 AA tags.","Page stays on the intended route, main has content, zero uncaught errors or detected violations.","Passed in both browsers. This checks the rendered state only.","Passed","frontend/tests/browser.test.mjs"
+"Accessibility and error state on /staff/review","AX-13","2026-12-30","Check /staff/review with missing secondary data.","1. Launch the production build in Chrome and Edge.
+2. Open /staff/review as an admin.
+3. Simulate a 503 for unhandled data calls.
+4. Check the route and main landmark.
+5. Scan the document with axe-core using WCAG 2 A/AA, 2.1 A/AA and 2.2 AA tags.","Page stays on the intended route, main has content, zero uncaught errors or detected violations.","Passed in both browsers. This checks the rendered state only.","Passed","frontend/tests/browser.test.mjs"
+"Accessibility and error state on /staff/sla","AX-14","2026-12-30","Check /staff/sla with missing secondary data.","1. Launch the production build in Chrome and Edge.
+2. Open /staff/sla as an admin.
+3. Simulate a 503 for unhandled data calls.
+4. Check the route and main landmark.
+5. Scan the document with axe-core using WCAG 2 A/AA, 2.1 A/AA and 2.2 AA tags.","Page stays on the intended route, main has content, zero uncaught errors or detected violations.","Passed in both browsers. This checks the rendered state only.","Passed","frontend/tests/browser.test.mjs"
+"Accessibility and error state on /staff/duplicates","AX-15","2026-12-30","Check /staff/duplicates with missing secondary data.","1. Launch the production build in Chrome and Edge.
+2. Open /staff/duplicates as an admin.
+3. Simulate a 503 for unhandled data calls.
+4. Check the route and main landmark.
+5. Scan the document with axe-core using WCAG 2 A/AA, 2.1 A/AA and 2.2 AA tags.","Page stays on the intended route, main has content, zero uncaught errors or detected violations.","Passed in both browsers. This checks the rendered state only.","Passed","frontend/tests/browser.test.mjs"
+"Accessibility and error state on /staff/agents","AX-16","2026-12-30","Check /staff/agents with missing secondary data.","1. Launch the production build in Chrome and Edge.
+2. Open /staff/agents as an admin.
+3. Simulate a 503 for unhandled data calls.
+4. Check the route and main landmark.
+5. Scan the document with axe-core using WCAG 2 A/AA, 2.1 A/AA and 2.2 AA tags.","Page stays on the intended route, main has content, zero uncaught errors or detected violations.","Passed in both browsers. This checks the rendered state only.","Passed","frontend/tests/browser.test.mjs"
+"Accessibility and error state on /staff/outbox","AX-17","2026-12-30","Check /staff/outbox with missing secondary data.","1. Launch the production build in Chrome and Edge.
+2. Open /staff/outbox as an admin.
+3. Simulate a 503 for unhandled data calls.
+4. Check the route and main landmark.
+5. Scan the document with axe-core using WCAG 2 A/AA, 2.1 A/AA and 2.2 AA tags.","Page stays on the intended route, main has content, zero uncaught errors or detected violations.","Passed in both browsers. This checks the rendered state only.","Passed","frontend/tests/browser.test.mjs"
+"Accessibility and error state on /staff/evidence","AX-18","2026-12-30","Check /staff/evidence with missing secondary data.","1. Launch the production build in Chrome and Edge.
+2. Open /staff/evidence as an admin.
+3. Simulate a 503 for unhandled data calls.
+4. Check the route and main landmark.
+5. Scan the document with axe-core using WCAG 2 A/AA, 2.1 A/AA and 2.2 AA tags.","Page stays on the intended route, main has content, zero uncaught errors or detected violations.","Passed in both browsers. This checks the rendered state only.","Passed","frontend/tests/browser.test.mjs"
+"Accessibility and error state on /staff/hotspots","AX-19","2026-12-30","Check /staff/hotspots with missing secondary data.","1. Launch the production build in Chrome and Edge.
+2. Open /staff/hotspots as an admin.
+3. Simulate a 503 for unhandled data calls.
+4. Check the route and main landmark.
+5. Scan the document with axe-core using WCAG 2 A/AA, 2.1 A/AA and 2.2 AA tags.","Page stays on the intended route, main has content, zero uncaught errors or detected violations.","Passed in both browsers. This checks the rendered state only.","Passed","frontend/tests/browser.test.mjs"
+"Accessibility and error state on /staff/followups","AX-20","2026-12-30","Check /staff/followups with missing secondary data.","1. Launch the production build in Chrome and Edge.
+2. Open /staff/followups as an admin.
+3. Simulate a 503 for unhandled data calls.
+4. Check the route and main landmark.
+5. Scan the document with axe-core using WCAG 2 A/AA, 2.1 A/AA and 2.2 AA tags.","Page stays on the intended route, main has content, zero uncaught errors or detected violations.","Passed in both browsers. This checks the rendered state only.","Passed","frontend/tests/browser.test.mjs"
+"Accessibility and error state on /staff/policy","AX-21","2026-12-30","Check /staff/policy with missing secondary data.","1. Launch the production build in Chrome and Edge.
+2. Open /staff/policy as an admin.
+3. Simulate a 503 for unhandled data calls.
+4. Check the route and main landmark.
+5. Scan the document with axe-core using WCAG 2 A/AA, 2.1 A/AA and 2.2 AA tags.","Page stays on the intended route, main has content, zero uncaught errors or detected violations.","Passed in both browsers. This checks the rendered state only.","Passed","frontend/tests/browser.test.mjs"
+"Accessibility and error state on /staff/security","AX-22","2026-12-30","Check /staff/security with missing secondary data.","1. Launch the production build in Chrome and Edge.
+2. Open /staff/security as an admin.
+3. Simulate a 503 for unhandled data calls.
+4. Check the route and main landmark.
+5. Scan the document with axe-core using WCAG 2 A/AA, 2.1 A/AA and 2.2 AA tags.","Page stays on the intended route, main has content, zero uncaught errors or detected violations.","Passed in both browsers. This checks the rendered state only.","Passed","frontend/tests/browser.test.mjs"
