@@ -64,6 +64,42 @@ for (const role of ["admin", "officer"]) test("profile contact visibility " + ro
   for (const part of ["#611", row.citizen.name, row.citizen.phone]) assert.equal(content.includes(part), role === "admin");
 });
 
+for (const [role,path,width,label] of [
+  ["citizen","/my",1366,"Citizen"], ["citizen","/report",360,"Citizen"],
+  ["admin","/staff",1366,"Administrator"], ["officer","/staff/grievances",360,"Officer · Water"],
+]) test("account menu "+role+" "+width, async t => {
+  const page = await open(t,path,role,undefined,"en",width);
+  const trigger = page.getByRole("button",{name:"Account menu"});
+  const panel = page.getByRole("group",{name:"Account menu"});
+  assert.equal(await trigger.count(),1);
+  assert.equal(await page.getByRole("button",{name:"Sign out"}).count(),0);
+  if(width===360) await page.getByRole("button",{name:"Menu",exact:true}).click();
+  await trigger.click();
+  await panel.getByText("qa",{exact:true}).waitFor();
+  await panel.getByText(label,{exact:true}).waitFor();
+  const box = await panel.boundingBox();
+  assert.ok(box.x>=0 && box.x+box.width<=width);
+  assert.equal(await trigger.getAttribute("aria-expanded"),"true");
+  await checkAccess(page);
+  await page.keyboard.press("Tab");
+  assert.ok(await panel.getByRole("link",{name:"Edit profile"}).evaluate(el=>document.activeElement===el));
+  await page.keyboard.press("Escape");
+  assert.equal(await trigger.getAttribute("aria-expanded"),"false");
+  assert.ok(await trigger.evaluate(el=>document.activeElement===el));
+  await trigger.click();
+  await page.mouse.click(2,250);
+  await panel.waitFor({state:"hidden"});
+  await trigger.click();
+  await panel.getByRole("link",{name:"Edit profile"}).click();
+  await page.waitForURL(base+"/profile");
+  await panel.waitFor({state:"hidden"});
+  await trigger.click();
+  await panel.getByRole("button",{name:"Sign out"}).click();
+  await page.waitForURL(base+"/signin");
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem("sara.token")),null);
+  assert.equal(await trigger.count(),0);
+});
+
 const staff = ["","/grievances","/grievances/1","/review","/sla","/duplicates","/agents",
   "/outbox","/evidence","/hotspots","/followups","/policy","/security"].map(p=>"/staff"+p);
 for (const path of ["/","/help","/signin","/profile","/report","/my","/my/1",...staff]) {

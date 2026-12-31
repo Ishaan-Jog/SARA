@@ -214,11 +214,11 @@ The background worker sends traces after each pass, so traces from a short one-p
 
 New citizen registration requires a unique username, password, full name and phone number. Email is optional. Enter ten digits or an international number starting with +. The API accepts `name`, `phone` and optional `email` at `POST /auth/register`. Contact details are self-reported.
 
-Open **Profile** to edit your name, username, phone or email. Use **Save changes** and sign in with the new username next time. Existing users can fill in missing details here. Choose a still JPEG, PNG or WebP up to 3 MB and 16 megapixels to set or replace a private photo, or select **Remove photo**. Photo changes save immediately.
+Select the user icon at the top right and choose **Edit profile** to change your name, username, phone or email. The same menu shows your username and role and lets you sign out. Use **Save changes** and sign in with the new username next time. Existing users can fill in missing details here. Choose a still JPEG, PNG or WebP up to 3 MB and 16 megapixels to set or replace a private photo, or select **Remove photo**. Photo changes save immediately.
 
 Admins see the citizen ID, current name and phone on eligible grievance rows and details. Restricted cases and identity-masking policies hide this information. Officers do not receive the profile contact block. Avoid including personal data in free-text complaints because assigned staff can read the original description.
 
-Choose English, मराठी or हिंदी when creating an account. To change it, sign in and open **Profile → Preferred language**. The selection saves immediately. Staff can also set a starting language with `python -m app.create_staff` using `--language en`, `--language mr` or `--language hi`.
+Choose English, मराठी or हिंदी when creating an account. To change it, sign in and open **Edit profile → Preferred language** from the user icon. The selection saves immediately. Staff can also set a starting language with `python -m app.create_staff` using `--language en`, `--language mr` or `--language hi`.
 
 Try entering `पाण्याची पाईपलाईन फुटली आहे, चिंचवड, पुणे, ४११०३३`. The preview should show Chinchwad, Pune and 411033. The original description stays in Marathi. Check the spelling, correct it if needed, select urgency and confirm. Place names are transcribed locally. Unfamiliar names may need correction.
 

@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet } from "react-router-dom";
 import { Languages, Menu, X } from "lucide-react";
 import { useAuth, isStaff } from "../lib/auth";
 import { LANGS, useI18n, type Lang } from "../lib/i18n";
+import { AccountMenu } from "./AccountMenu";
 import { Logo } from "./Logo";
 import { PendingBanner } from "./CitizenExtras";
 import { AccessibilityMenu, ThemeToggle } from "./AccessibilityMenu";
@@ -38,8 +39,7 @@ export function LanguagePicker({ compact = false }: { compact?: boolean }) {
 
 export function CitizenLayout() {
   const { t } = useI18n();
-  const { user, signOut } = useAuth();
-  const navigate = useNavigate();
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
 
   const links = [
@@ -55,26 +55,21 @@ export function CitizenLayout() {
     <div className="flex min-h-dvh flex-col">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-ink">{t("a11y_skip_content")}</a>
       <header className="border-b border-line bg-white">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-1.5 px-3 sm:gap-3 sm:px-4">
           <Link to="/" className="shrink-0" aria-label="SARA home"><Logo /></Link>
-          <nav aria-label="Main" className="hidden flex-1 items-center gap-1 md:flex">
+          <nav aria-label="Main" className="hidden flex-1 items-center gap-1 lg:flex">
             {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end} className={linkClass}>{l.label}</NavLink>)}
           </nav>
-          <div className="ml-auto hidden items-center gap-2.5 md:flex">
+          <div className="ml-auto hidden items-center gap-2.5 lg:flex">
             {!user && <LanguagePicker />}
             <ThemeToggle />
             <AccessibilityMenu />
             {isStaff(user) && <Link to="/staff" className="text-sm font-medium text-primary hover:underline">{t("nav_staff")}</Link>}
-            {user ? (
-              <div className="flex items-center gap-3">
-                <Link to="/profile" className="text-sm font-semibold text-primary hover:underline">{t("profile")}</Link>
-                <button className="text-sm font-semibold text-primary hover:underline" onClick={() => { signOut(); navigate("/"); }}>{t("nav_signout")}</button>
-              </div>
-            ) : (
+            {!user && (
               <Link to="/signin" className="rounded-md bg-navy px-4 py-2 font-semibold text-white hover:bg-navy-soft">{t("nav_signin")}</Link>
             )}
           </div>
-          <div className="ml-auto flex items-center gap-1.5 md:hidden">
+          <div className="ml-auto flex items-center gap-1.5 lg:hidden">
             {!user && <LanguagePicker compact />}
             <ThemeToggle />
             <AccessibilityMenu />
@@ -82,17 +77,18 @@ export function CitizenLayout() {
               {open ? <X className="size-6" /> : <Menu className="size-6" />}
             </button>
           </div>
+          {user && <AccountMenu onOpen={() => setOpen(false)} />}
         </div>
         {open && (
-          <nav id="mobile-nav" aria-label="Main" className="space-y-1 border-t border-line px-4 py-3 md:hidden" onClick={() => setOpen(false)}>
+          <nav id="mobile-nav" aria-label="Main" className="space-y-1 border-t border-line px-4 py-3 lg:hidden" onClick={() => setOpen(false)}>
             {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end} className={(s) => `block ${linkClass(s)}`}>{l.label}</NavLink>)}
             {isStaff(user) && <NavLink to="/staff" className={(s) => `block ${linkClass(s)}`}>{t("nav_staff")}</NavLink>}
-            <div className="flex items-center justify-between pt-2" onClick={(e) => e.stopPropagation()}>
-              {user ? <Link to="/profile" onClick={() => setOpen(false)}>{t("profile")}</Link> : <LanguagePicker compact />}
-              {user
-                ? <button className="font-semibold text-primary" onClick={() => { signOut(); setOpen(false); navigate("/"); }}>{t("nav_signout")}</button>
-                : <Link to="/signin" className="font-semibold text-primary" onClick={() => setOpen(false)}>{t("nav_signin")}</Link>}
-            </div>
+            {!user && (
+              <div className="flex items-center justify-between pt-2">
+                <div onClick={(e) => e.stopPropagation()}><LanguagePicker compact /></div>
+                <Link to="/signin" className="font-semibold text-primary">{t("nav_signin")}</Link>
+              </div>
+            )}
           </nav>
         )}
       </header>
