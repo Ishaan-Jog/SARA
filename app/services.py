@@ -151,7 +151,10 @@ def register_in_transaction(
     department = (db.get(Department, routing["department_id"]) if routing else None) or category.department
     sla = timedelta(days=routing["sla_days"]) if routing else timedelta(hours=category.sla_hours)
 
-    restricted = protected(db, category.id, lock=True) or review or assessment.requires_review
+    # A sensitive matter, a secret or malformed input restricts the case; a phone number
+    # or email alone does not (it stays out of AI inputs and public views instead).
+    restricted = protected(db, category.id, lock=True) or restricts(" ".join([
+        data.title, data.description, data.location.locality, data.location.taluka]))
     if restricted:
         event(db, "RESTRICTED_REPORT", actor=user.id, action="register",
               decision="REQUIRE_HUMAN_REVIEW")

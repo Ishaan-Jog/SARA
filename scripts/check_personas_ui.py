@@ -53,7 +53,7 @@ async def new_citizen(browser, viewport=(1280, 900)):
 
 
 async def last_sara(page):
-    items = await page.locator("ol[aria-live] li").all_inner_texts()
+    items = [i for i in await page.locator("ol[aria-live] li").all_inner_texts() if i.strip()]
     return items[-1] if items else ""
 
 
