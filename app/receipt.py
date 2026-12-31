@@ -243,7 +243,7 @@ def build_receipt(db: Session, complaint_id: int, user) -> dict:
                          "at": _iso(r["decided_at"]), "source": f"evidence_reviews#{r['id']}"})
     for a in _rows(db, "SELECT id, action, actor, created_at FROM audit_logs WHERE complaint_id = :c "
                        "AND actor NOT LIKE 'AI%' AND actor NOT LIKE 'SYSTEM%' ORDER BY created_at, id", c=cid):
-        approved.append({"decision": a["action"], "by": a["actor"], "at": _iso(a["created_at"]),
+        approved.append({"decision": a["action"], "by": "CITIZEN" if a["actor"].upper().startswith("CITIZEN:") else a["actor"], "at": _iso(a["created_at"]),
                          "source": f"audit_logs#{a['id']}"})
 
     executed = [{"action": f"{e['agent']}: {e['action']}", "why": e["reasoning"], "model": e["model"],

@@ -44,7 +44,7 @@ def test_route_inventory_and_anonymous_contract(test_env):
 ])
 def test_registration_bounds(un, pw, valid):
     try:
-        RegisterRequest(username="a"*un, password="b"*pw)
+        RegisterRequest(name="Test Citizen", phone="9000000000", username="a"*un, password="b"*pw)
     except ValidationError:
         assert not valid
     else:
