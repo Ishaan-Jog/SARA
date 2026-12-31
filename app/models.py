@@ -44,6 +44,9 @@ class User(Base):
         String(100), unique=True
     )
 
+    name: Mapped[str | None] = mapped_column(String(120))
+    phone: Mapped[str | None] = mapped_column(String(16))
+    email: Mapped[str | None] = mapped_column(String(254))
     preferred_language: Mapped[str] = mapped_column(String(2), server_default=text("'en'"))
 
     password_hash: Mapped[str] = mapped_column(Text)

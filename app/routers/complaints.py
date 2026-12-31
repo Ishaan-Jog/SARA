@@ -45,9 +45,9 @@ def get_complaints(
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=100, ge=1, le=100)
 ):
-    return services.list_complaints(
-        db, user, status, skip, limit
-    )
+    results = services.list_complaints(db, user, status, skip, limit)
+    services.attach_admin_contacts(db, user, results)
+    return results
 
 
 @router.post("/escalate-overdue")
@@ -69,9 +69,9 @@ def get_complaint(
     db: DatabaseSession,
     user: CurrentUser
 ):
-    return services.get_complaint(
-        db, complaint_id, user
-    )
+    result = services.get_complaint(db, complaint_id, user)
+    services.attach_admin_contacts(db, user, [result])
+    return result
 
 
 @router.patch(

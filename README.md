@@ -149,15 +149,19 @@ The baseline mirrors the original SARA development schema and its four-category 
 
 ### Existing Docker databases
 
-For databases already migrated through 015, apply only [016_language.sql](sql/016_language.sql) as the database owner before restarting the updated backend. This adds the account preference with an English default and leaves grants unchanged. For local Docker, run these commands from the repository root.
+For databases migrated through 015, apply any missing migrations in order as the database owner before restarting the updated backend. [016](sql/016_language.sql) adds language preferences, [017](sql/017_profiles.sql) adds profile fields and [018](sql/018_complaint_metadata.sql) supplies the complaint metadata column missing from some older native schemas. These three migrations leave grants unchanged. The profile migration allows missing values on older accounts. For local Docker, run these commands from the repository root.
 
 ~~~powershell
 docker compose --env-file .env.docker exec -T db psql -U postgres -d sara -v ON_ERROR_STOP=1 -f /migrations/016_language.sql
 docker compose --env-file .env.docker exec -T db psql -U postgres -d sara_test -v ON_ERROR_STOP=1 -f /migrations/016_language.sql
+docker compose --env-file .env.docker exec -T db psql -U postgres -d sara -v ON_ERROR_STOP=1 -f /migrations/017_profiles.sql
+docker compose --env-file .env.docker exec -T db psql -U postgres -d sara_test -v ON_ERROR_STOP=1 -f /migrations/017_profiles.sql
+docker compose --env-file .env.docker exec -T db psql -U postgres -d sara -v ON_ERROR_STOP=1 -f /migrations/018_complaint_metadata.sql
+docker compose --env-file .env.docker exec -T db psql -U postgres -d sara_test -v ON_ERROR_STOP=1 -f /migrations/018_complaint_metadata.sql
 docker compose --env-file .env.docker up -d --no-deps --build --wait api worker
 ~~~
 
-Fresh Docker volumes include this migration automatically. If running Python directly, refresh the virtual environment with `python -m pip install -r requirements.txt` for offline transcription.
+Fresh Docker volumes include these migrations automatically. If running Python directly, refresh the virtual environment with `python -m pip install -r requirements.txt` for offline transcription.
 
 Fresh volumes run [init.sql](https://www.google.com/search?q=docker%2Finit.sql) for both databases. Existing installations need [008 policy catalog](https://www.google.com/search?q=sql%2F008_policy_catalog.sql), [009 SLA intelligence](https://www.google.com/search?q=sql%2F009_sla_intelligence.sql), [010 orchestration](https://www.google.com/search?q=sql%2F010_orchestration.sql), [Extension 02 security](https://www.google.com/search?q=docker%2Fsecurity.sql), [011 live policy](https://www.google.com/search?q=sql%2F011_live_policy_schema.sql), [012 field evidence](https://www.google.com/search?q=sql%2F012_field_evidence.sql), [012 drafts and follow-ups](https://www.google.com/search?q=sql%2F012_drafts_and_followups.sql), [012 department tasks](https://www.google.com/search?q=sql%2F012_department_tasks.sql), [013 hotspot inspections](https://www.google.com/search?q=sql%2F013_hotspot_inspections.sql), [013 reopen escalation](https://www.google.com/search?q=sql%2F013_reopen_escalation.sql) and [014 active policy flags](https://www.google.com/search?q=sql%2F014_active_policy_flags.sql) (all applied in order by `docker/migrate.sh`). Check applied objects first. A missing `departments.external_department_id` indicates an older catalog schema.
 
@@ -208,7 +212,13 @@ The background worker sends traces after each pass, so traces from a short one-p
 
 ## 7. Frontend
 
-Choose English, मराठी or हिंदी when creating an account. To change it, sign in and open **Profile → Preferred language**. The selection saves immediately. Staff can also set a starting language with `python -m app.create_staff` using `--language en`, `--language mr` or `--language hi`.
+New citizen registration requires a unique username, password, full name and phone number. Email is optional. Enter ten digits or an international number starting with +. The API accepts `name`, `phone` and optional `email` at `POST /auth/register`. Contact details are self-reported.
+
+Select the user icon at the top right and choose **Edit profile** to change your name, username, phone or email. The same menu shows your username and role and lets you sign out. Use **Save changes** and sign in with the new username next time. Existing users can fill in missing details here. Choose a still JPEG, PNG or WebP up to 3 MB and 16 megapixels to set or replace a private photo, or select **Remove photo**. Photo changes save immediately.
+
+Admins see the citizen ID, current name and phone on eligible grievance rows and details. Restricted cases and identity-masking policies hide this information. Officers do not receive the profile contact block. Avoid including personal data in free-text complaints because assigned staff can read the original description.
+
+Choose English, मराठी or हिंदी when creating an account. To change it, sign in and open **Edit profile → Preferred language** from the user icon. The selection saves immediately. Staff can also set a starting language with `python -m app.create_staff` using `--language en`, `--language mr` or `--language hi`.
 
 Try entering `पाण्याची पाईपलाईन फुटली आहे, चिंचवड, पुणे, ४११०३३`. The preview should show Chinchwad, Pune and 411033. The original description stays in Marathi. Check the spelling, correct it if needed, select urgency and confirm. Place names are transcribed locally. Unfamiliar names may need correction.
 

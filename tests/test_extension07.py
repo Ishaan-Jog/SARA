@@ -41,6 +41,7 @@ def test_dispute_then_missed_deadlines_under_one_id(test_env):
     timeline = client.get(f"/escalations/{case['id']}/timeline", headers=officer).json()
     assert timeline["escalation_level"] == "supervisor" and timeline["reopen_count"] == 1
     assert timeline["escalations"][0]["trigger_type"] == "dispute"
+    assert timeline["escalations"][0]["triggered_by"] == "CITIZEN"
     assert at(timeline["escalations"][0]["previous_deadline"]) == at(first_deadline)
     supervisor_deadline = at(timeline["current_deadline"])
 

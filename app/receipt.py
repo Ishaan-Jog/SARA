@@ -60,6 +60,10 @@ def build_receipt(db: Session, complaint_id: int, user) -> dict:
                       "WHERE complaint_id = :c ORDER BY created_at DESC LIMIT 1", c=cid)
     saved_location = {"locality": complaint.locality, "taluka": complaint.taluka, "pincode": complaint.pincode}
     read_location = extract_location(intake["original_text"]) if intake else None
+    if read_location:  # saved place names are written in English letters (app.transcription)
+        from app.transcription import transcribe
+        read_location = {k: (transcribe(v) if k != "pincode" and v and not v.isascii() else v)
+                         for k, v in read_location.items()}
     location_notes = []
     if read_location:
         for field, value in saved_location.items():

@@ -254,7 +254,7 @@ def test_citizen_cannot_use_staff_tools(test_env, method, path):
 @pytest.mark.parametrize("password", ["", "short", "a" * 1000])
 def test_registration_refuses_bad_passwords_without_crashing(test_env, password):
     client, _ = test_env
-    reply = client.post("/auth/register", json={"username": "bad_password_user", "password": password})
+    reply = client.post("/auth/register", json={"name": "Test Citizen", "phone": "9000000000", "username": "bad_password_user", "password": password})
     assert reply.status_code in (201, 422)
     assert reply.status_code != 500
 
@@ -262,7 +262,7 @@ def test_registration_refuses_bad_passwords_without_crashing(test_env, password)
 @pytest.mark.parametrize("username", ["", "a", "admin'; DROP TABLE users;--", "राम", "x" * 300, "user name"])
 def test_registration_handles_odd_usernames(test_env, username):
     client, connection = test_env
-    reply = client.post("/auth/register", json={"username": username, "password": "a-good-password-1"})
+    reply = client.post("/auth/register", json={"name": "Test Citizen", "phone": "9000000000", "username": username, "password": "a-good-password-1"})
     assert reply.status_code in (201, 409, 422)
     assert connection.execute(text("SELECT count(*) FROM users")).scalar() > 0  # table still there
 
@@ -270,7 +270,7 @@ def test_registration_handles_odd_usernames(test_env, username):
 def test_same_username_twice_is_refused(test_env):
     client, _ = test_env
     register_citizen(client, "twice_user")
-    again = client.post("/auth/register", json={"username": "twice_user", "password": "a-good-password-1"})
+    again = client.post("/auth/register", json={"name": "Test Citizen", "phone": "9000000000", "username": "twice_user", "password": "a-good-password-1"})
     assert again.status_code in (400, 409)
 
 
@@ -285,7 +285,7 @@ def test_wrong_password_and_unknown_user_look_the_same(test_env):
 
 def test_citizen_cannot_make_themselves_officer_or_admin(test_env):
     client, _ = test_env
-    reply = client.post("/auth/register", json={"username": "sneaky", "password": "a-good-password-1", "role": "admin"})
+    reply = client.post("/auth/register", json={"name": "Test Citizen", "phone": "9000000000", "username": "sneaky", "password": "a-good-password-1", "role": "admin"})
     assert reply.status_code == 422
 
 
@@ -489,3 +489,14 @@ def test_long_complaint_is_not_restricted_just_for_its_length(test_env):
 def test_secrets_restrict_but_contact_details_do_not(words, restricted):
     from app.ai.guard import restricts
     assert restricts(words) is restricted
+
+
+@pytest.mark.parametrize("note", ["Fixed", "Done", "ठीक केले"])
+def test_officer_can_resolve_with_a_short_note(test_env, note):
+    client, _ = test_env
+    citizen = register_citizen(client, "short_note_case")
+    officer = login(client, "test_water")
+    cid = complaint(client, citizen, "Pipe leaking near the bus stand").json()["id"]
+    client.patch(f"/complaints/{cid}/status", headers=officer, json={"status": "In Progress"})
+    done = client.patch(f"/complaints/{cid}/status", headers=officer, json={"status": "Resolved", "resolution_note": note})
+    assert done.status_code == 200, done.text

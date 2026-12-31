@@ -1,10 +1,11 @@
 from datetime import datetime
 from enum import Enum
+import re
 import unicodedata
 from app.transcription import transcribe, english_title
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 from pydantic import (
-    BaseModel, ConfigDict, Field, field_validator,
+    AfterValidator, BaseModel, ConfigDict, EmailStr, Field, field_validator,
     model_validator
 )
 
@@ -34,14 +35,34 @@ class ComplaintStatus(str, Enum):
     CLOSED = "Closed"
 
 
+Username = Annotated[str, Field(min_length=3, max_length=100, pattern=r"^[a-z0-9_.-]+$")]
+
+
+def clean_name(value: str) -> str:
+    if not any(c.isalpha() for c in value) or any(
+        unicodedata.category(c) == "Cc" or c in "<>" for c in value
+    ):
+        raise ValueError("Enter a valid name")
+    return " ".join(value.split())
+
+
+def clean_phone(value: str) -> str:
+    digits = "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in value)
+    number = re.sub(r"[ ()-]", "", digits)
+    if not re.fullmatch(r"(?:[0-9]{10}|\+[1-9][0-9]{7,14})", number):
+        raise ValueError("Use ten digits or an international number with +")
+    return number
+
+
+Name = Annotated[str, Field(max_length=120), AfterValidator(clean_name)]
+Phone = Annotated[str, Field(max_length=32), AfterValidator(clean_phone)]
+Email = Annotated[EmailStr, Field(max_length=254)]
+
+
 class LoginRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    username: str = Field(
-        min_length=3,
-        max_length=100,
-        pattern=r"^[a-z0-9_.-]+$"
-    )
+    username: Username
 
     password: str = Field(
         min_length=1,
@@ -52,12 +73,25 @@ class LoginRequest(BaseModel):
 Language = Literal["en", "mr", "hi"]
 
 
-class LanguageUpdate(BaseModel):
+class ProfileUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    preferred_language: Language
+
+    username: Username | None = None
+    name: Name | None = None
+    phone: Phone | None = None
+    email: Email | None = None
+    preferred_language: Language | None = None
+
+    @model_validator(mode="after")
+    def validate_patch(self) -> Self:
+        if not self.model_fields_set or any(
+            getattr(self, field) is None for field in self.model_fields_set - {"email"}
+        ):
+            raise ValueError("Only email may be cleared")
+        return self
 
 
-class RegisterRequest(LoginRequest):
+class AccountCredentials(LoginRequest):
     preferred_language: Language = "en"  # Older API clients omit the field.
     password: str = Field(
         min_length=12,
@@ -65,11 +99,20 @@ class RegisterRequest(LoginRequest):
     )
 
 
+class RegisterRequest(AccountCredentials):
+    name: Name
+    phone: Phone
+    email: Email | None = None
+
+
 class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     username: str
+    name: str | None
+    phone: str | None
+    email: str | None
     preferred_language: Language
     role: Role
     department_id: int | None
@@ -155,7 +198,14 @@ class ComplaintCreate(ComplaintBase):
     intake_sensitive_hint: bool = False
 
 
+class CitizenContact(BaseModel):
+    id: int
+    name: str | None
+    phone: str | None
+
+
 class ComplaintResponse(ComplaintBase):
+    citizen: CitizenContact | None = Field(default=None, exclude_if=lambda v: v is None)
     id: int
     registration_number: str
     category_code: str | None
@@ -181,9 +231,10 @@ class StatusUpdate(BaseModel):
 
     status: ComplaintStatus
 
+    # Any non-empty note (decided 30 Dec: "Fixed" is a valid note).
     resolution_note: str | None = Field(
         default=None,
-        min_length=10,
+        min_length=1,
         max_length=1000
     )
 
@@ -193,7 +244,8 @@ class StatusUpdate(BaseModel):
         if value is None:
             return None
         result = transcribe(value)
-        if not 10 <= len(result) <= 1000:
+        # Any non-empty note (decided 30 Dec: "Fixed" is a valid note).
+        if not 1 <= len(result.strip()) <= 1000:
             raise ValueError("Check resolution note length")
         return result
 

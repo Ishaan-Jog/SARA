@@ -46,6 +46,11 @@ async def new_citizen(browser, viewport=(1280, 900)):
     await page.goto(f"{B}/signin")
     await page.get_by_role("button", name="New here? Create an account").click()
     await page.fill("#username", user)
+    if await page.locator("#full-name").count():  # registration asks for name and phone
+        await page.fill("#full-name", "Test Citizen")
+        await page.fill("#phone", "98" + str(uuid.uuid4().int)[:8])
+    if await page.locator("#preferred-language").count():  # registration asks for a language
+        await page.select_option("#preferred-language", "en")
     await page.fill("#password", "persona-pass-123")
     await page.click("button[type=submit]")
     await page.wait_for_url("**/report")
@@ -251,6 +256,7 @@ async def persona_offline(browser):
 
 async def main():
     import subprocess
+    os.makedirs(SHOTS, exist_ok=True)
     officer_hash = subprocess.check_output(
         [os.environ.get("SARA_PYTHON", sys.executable), "-c",
          "from app.security import hash_password; print(hash_password('persona-pass-123'))"],
@@ -268,8 +274,8 @@ async def main():
             except Exception as exc:
                 check(f"{name}: ran without a crash in the script", False, f"{type(exc).__name__}: {str(exc)[:160]}")
         await browser.close()
-    os.makedirs("scripts/shots", exist_ok=True)
-    json.dump(results, open("scripts/shots/personas_results.json", "w"), ensure_ascii=False, indent=1)
+    with open(os.path.join(SHOTS, "personas_results.json"), "w", encoding="utf-8") as output:
+        json.dump(results, output, ensure_ascii=False, indent=1)
     print(f"\n{sum(r['ok'] for r in results)}/{len(results)} checks passed")
 
 

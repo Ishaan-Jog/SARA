@@ -13,6 +13,7 @@ from app import policy
 from app.ai.vector_store import calculate_source_hash, prepare_complaint_text
 from app.orchestration import actions, jobs
 from app.schemas import (
+    CitizenContact, ComplaintResponse,
     ComplaintCreate,
     ComplaintStatus,
     StatusUpdate,
@@ -41,6 +42,11 @@ def actor_name(user: User) -> str:
     return f"{user.role.upper()}:{user.id}"
 
 
+def public_actor(actor: str) -> str:
+    """Preserve internal audit attribution without exposing citizen IDs in staff feeds."""
+    return "CITIZEN" if actor.upper().startswith("CITIZEN:") else actor
+
+
 def serialize(db, complaint, user):
     hidden = user.role != "citizen" and (
         complaint.restricted or protected(db, complaint.category_id)
@@ -48,6 +54,28 @@ def serialize(db, complaint, user):
                                complaint.taluka, complaint.resolution_note or "")))
     )
     return to_complaint_response(complaint, hidden=hidden)
+
+
+def attach_admin_contacts(db: Session, user: User, responses: list[ComplaintResponse]):
+    """Enrich only the staff HTTP views, never agent results or workflow payloads."""
+    if user.role != "admin" or not responses:
+        return
+    # Read current profile values in one query. Both the stored decision and
+    # active identity protections take precedence over the admin display.
+    by_id = {item.id: item for item in responses}
+    rows = db.execute(text("""
+        SELECT c.id AS complaint_id, u.id, u.name, u.phone
+        FROM complaints c JOIN users u ON u.id = c.citizen_id
+        LEFT JOIN complaint_policy_decisions d ON d.complaint_id = c.id
+        WHERE c.id = ANY(:ids) AND u.role = 'citizen'
+          AND NOT c.restricted AND NOT coalesce(d.mask_identity, false)
+          AND NOT EXISTS (
+              SELECT 1 FROM category_policy p WHERE p.category_id = c.category_id
+              AND p.mapped AND (p.identity_hiding OR p.sensitive)
+          )
+    """), {"ids": list(by_id)})
+    for row in rows:
+        by_id[row.complaint_id].citizen = CitizenContact(id=row.id, name=row.name, phone=row.phone)
 
 
 def list_complaints(
@@ -534,7 +562,7 @@ def get_audit_history(
         db, complaint_id
     )
 
-    return [
-        AuditLogResponse.model_validate(log)
-        for log in logs
-    ]
+    result = [AuditLogResponse.model_validate(log) for log in logs]
+    for item in result:
+        item.actor = public_actor(item.actor)
+    return result

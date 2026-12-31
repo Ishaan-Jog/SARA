@@ -5,7 +5,16 @@ export type ComplaintStatus = "Pending" | "Assigned" | "In Progress" | "Resolved
 export type Queue = "ROUTINE" | "HUMAN_REVIEW" | "RESTRICTED_REVIEW";
 export type Language = "english" | "marathi" | "hindi" | "mixed" | "unknown";
 
+export interface ContactFields {
+  name: string;
+  phone: string;
+  email: string | null;
+}
+
 export interface User {
+  name: string | null;
+  phone: string | null;
+  email: string | null;
   preferred_language: import("./i18n").Lang;
   id: number;
   username: string;
@@ -45,6 +54,7 @@ export interface ComplaintCreate {
 }
 
 export interface Complaint {
+  citizen?: Pick<User, "id" | "name" | "phone">;
   id: number;
   registration_number?: string;
   title: string;
@@ -610,4 +620,13 @@ export interface PublicStatusResult {
   created_at: string;
   updated_at: string;
   timeline: PublicStatusTimelineItem[];
+/** One place on the admin impact map: complaint counts only. */
+export interface MapPlace {
+  taluka: string;
+  locality: string;
+  total: number;
+  open: number;
+  live: number;
+  history: number;
+  categories: { name: string; count: number }[];
 }

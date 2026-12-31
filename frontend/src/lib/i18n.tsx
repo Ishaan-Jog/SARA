@@ -16,6 +16,8 @@ const en = {
   nav_help: "Help",
   nav_signin: "Sign in",
   nav_signout: "Sign out",
+  account_menu: "Account menu", edit_profile: "Edit profile",
+  role_citizen: "Citizen", role_officer: "Officer", role_admin: "Administrator",
   nav_staff: "Officer workspace",
   language: "Language",
 
@@ -72,6 +74,10 @@ const en = {
   ask_title: "Give it a short title.",
   ask_description: "Describe what is happening.",
   skip_content: "Skip to content", menu: "Menu", portal: "Citizen portal",
+  full_name: "Full name", phone: "Phone number", email: "Email (optional)",
+  phone_hint: "Enter 10 digits or include + and your country code.",
+  save_profile: "Save changes", profile_saved: "Profile saved.", username_taken: "That username is taken. Choose another.",
+  profile_invalid: "Check your name, phone number and email.",
   profile: "Profile", preferred_language: "Preferred language",
   choose_language: "Choose a language", auto_save: "Changes are saved automatically.",
 
@@ -266,6 +272,8 @@ const hi: Dict = {
   nav_help: "मदद",
   nav_signin: "साइन इन",
   nav_signout: "साइन आउट",
+  account_menu: "खाता मेन्यू", edit_profile: "प्रोफ़ाइल संपादित करें",
+  role_citizen: "नागरिक", role_officer: "अधिकारी", role_admin: "प्रशासक",
   nav_staff: "अधिकारी कार्यक्षेत्र",
   language: "भाषा",
 
@@ -322,6 +330,10 @@ const hi: Dict = {
   ask_title: "एक छोटा शीर्षक दीजिए।",
   ask_description: "बताइए क्या हो रहा है।",
   skip_content: "मुख्य सामग्री पर जाएँ", menu: "मेन्यू", portal: "नागरिक पोर्टल",
+  full_name: "पूरा नाम", phone: "फ़ोन नंबर", email: "ईमेल (वैकल्पिक)",
+  phone_hint: "10 अंक लिखें या + और देश का कोड लगाएँ।",
+  save_profile: "बदलाव सहेजें", profile_saved: "प्रोफ़ाइल सहेजी गई।", username_taken: "यह उपयोगकर्ता नाम पहले से लिया गया है। दूसरा चुनें।",
+  profile_invalid: "नाम, फ़ोन नंबर और ईमेल जाँचें।",
   profile: "प्रोफ़ाइल", preferred_language: "पसंदीदा भाषा",
   choose_language: "भाषा चुनें", auto_save: "बदलाव अपने आप सहेजे जाते हैं।",
 
@@ -514,6 +526,8 @@ const mr: Dict = {
   nav_help: "मदत",
   nav_signin: "साइन इन",
   nav_signout: "साइन आउट",
+  account_menu: "खाते मेनू", edit_profile: "प्रोफाइल संपादित करा",
+  role_citizen: "नागरिक", role_officer: "अधिकारी", role_admin: "प्रशासक",
   nav_staff: "अधिकारी कार्यक्षेत्र",
   language: "भाषा",
 
@@ -570,6 +584,10 @@ const mr: Dict = {
   ask_title: "थोडक्यात शीर्षक द्या.",
   ask_description: "काय घडत आहे ते सांगा.",
   skip_content: "मुख्य मजकुरावर जा", menu: "मेनू", portal: "नागरिक पोर्टल",
+  full_name: "पूर्ण नाव", phone: "फोन नंबर", email: "ईमेल (ऐच्छिक)",
+  phone_hint: "10 अंक लिहा किंवा + आणि देशाचा कोड वापरा.",
+  save_profile: "बदल जतन करा", profile_saved: "प्रोफाइल जतन केले.", username_taken: "हे वापरकर्तानाव आधीच घेतले आहे. दुसरे निवडा.",
+  profile_invalid: "नाव, फोन नंबर आणि ईमेल तपासा.",
   profile: "प्रोफाइल", preferred_language: "पसंतीची भाषा",
   choose_language: "भाषा निवडा", auto_save: "बदल आपोआप जतन होतात.",
 

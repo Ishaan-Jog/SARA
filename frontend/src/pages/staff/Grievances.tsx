@@ -1,3 +1,4 @@
+import { CitizenContact } from "../../components/CitizenContact";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
@@ -77,7 +78,7 @@ export function Grievances() {
             return (
               <tr key={c.id} className="hover:bg-page">
                 <td className="px-4 py-3 font-semibold tabular-nums"><Link to={`/staff/grievances/${c.id}`} className="text-primary hover:underline">{c.id}</Link></td>
-                <td className="px-4 py-3"><Link to={`/staff/grievances/${c.id}`} className="font-medium hover:underline">{c.title}</Link><p className="text-sm text-muted">{c.department}, {fmtDate(c.created_at)}</p></td>
+                <td className="px-4 py-3"><Link to={`/staff/grievances/${c.id}`} className="font-medium hover:underline">{c.title}</Link><p className="text-sm text-muted">{c.department}, {fmtDate(c.created_at)}</p><CitizenContact complaint={c} /></td>
                 <td className="px-4 py-3">{catName(c.category_code)}</td>
                 <td className="px-4 py-3">{c.location.locality}, {c.location.taluka}</td>
                 <td className="px-4 py-3 tabular-nums">{c.urgency}</td>

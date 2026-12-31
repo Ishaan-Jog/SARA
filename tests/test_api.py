@@ -139,6 +139,8 @@ def register_citizen(client, username):
     response = client.post(
         "/auth/register",
         json={
+            "name": "Test Citizen",
+            "phone": "9000000000",
             "username": username,
             "password": TEST_PASSWORD
         }
@@ -210,6 +212,8 @@ def test_privilege_escalation_rejected(test_env):
     response = client.post(
         "/auth/register",
         json={
+            "name": "Test Citizen",
+            "phone": "9000000000",
             "username": "new_user",
             "password": TEST_PASSWORD,
             "role": "admin"

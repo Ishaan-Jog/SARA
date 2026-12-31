@@ -54,6 +54,52 @@ async function open(t, path, role, handle = () => null, lang = "en", width = 136
   return page;
 }
 
+for (const role of ["admin", "officer"]) test("profile contact visibility " + role, async t => {
+  const row = {id: 31, title: "Example leak", category_code: "C003", department: "Water",
+    location: {locality: "Pune", taluka: "Haveli"}, urgency: 3, status: "Assigned",
+    created_at: "2026-12-31T10:00:00Z", citizen: {id: 611, name: "Synthetic Citizen", phone: "9000000011"}};
+  const page = await open(t, "/staff/grievances", role, path => path === "/complaints" ? {json:[row]} : null);
+  await page.getByText(row.title).waitFor();
+  const content = await page.locator("main").innerText();
+  for (const part of ["#611", row.citizen.name, row.citizen.phone]) assert.equal(content.includes(part), role === "admin");
+});
+
+for (const [role,path,width,label] of [
+  ["citizen","/my",1366,"Citizen"], ["citizen","/report",360,"Citizen"],
+  ["admin","/staff",1366,"Administrator"], ["officer","/staff/grievances",360,"Officer · Water"],
+]) test("account menu "+role+" "+width, async t => {
+  const page = await open(t,path,role,undefined,"en",width);
+  const trigger = page.getByRole("button",{name:"Account menu"});
+  const panel = page.getByRole("group",{name:"Account menu"});
+  assert.equal(await trigger.count(),1);
+  assert.equal(await page.getByRole("button",{name:"Sign out"}).count(),0);
+  if(width===360) await page.getByRole("button",{name:"Menu",exact:true}).click();
+  await trigger.click();
+  await panel.getByText("qa",{exact:true}).waitFor();
+  await panel.getByText(label,{exact:true}).waitFor();
+  const box = await panel.boundingBox();
+  assert.ok(box.x>=0 && box.x+box.width<=width);
+  assert.equal(await trigger.getAttribute("aria-expanded"),"true");
+  await checkAccess(page);
+  await page.keyboard.press("Tab");
+  assert.ok(await panel.getByRole("link",{name:"Edit profile"}).evaluate(el=>document.activeElement===el));
+  await page.keyboard.press("Escape");
+  assert.equal(await trigger.getAttribute("aria-expanded"),"false");
+  assert.ok(await trigger.evaluate(el=>document.activeElement===el));
+  await trigger.click();
+  await page.mouse.click(2,250);
+  await panel.waitFor({state:"hidden"});
+  await trigger.click();
+  await panel.getByRole("link",{name:"Edit profile"}).click();
+  await page.waitForURL(base+"/profile");
+  await panel.waitFor({state:"hidden"});
+  await trigger.click();
+  await panel.getByRole("button",{name:"Sign out"}).click();
+  await page.waitForURL(base+"/signin");
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem("sara.token")),null);
+  assert.equal(await trigger.count(),0);
+});
+
 const staff = ["","/grievances","/grievances/1","/review","/sla","/duplicates","/agents",
   "/outbox","/evidence","/hotspots","/followups","/policy","/security"].map(p=>"/staff"+p);
 for (const path of ["/","/help","/signin","/profile","/report","/my","/my/1",...staff]) {
@@ -65,6 +111,15 @@ for (const path of ["/","/help","/signin","/profile","/report","/my","/my/1",...
     await checkAccess(page);
   });
 }
+
+test("impact map handles empty data and a partial API outage", async t => {
+  const page = await open(t, "/staff/hotspots", "admin", path => path === "/hotspots"
+    ? {json:{as_of:"2026-12-31T00:00:00Z",lookback_days:365,same_incident_days:7,
+      min_return_days:30,link_days:365,count:0,hotspots:[]}}
+    : null);
+  await page.getByText(/Could not load map data:/).waitFor();
+  await page.getByRole("button",{name:"Show all areas"}).click();
+});
 
 for (const [role,path,expected] of [
   [null,"/profile","/signin"], [null,"/report","/signin"], [null,"/staff","/signin"], ["citizen","/staff/security","/"],
@@ -202,7 +257,7 @@ for (const mode of ["skip","offline","validation","edit"]) test("report "+mode, 
   }
   await page.getByText("#741",{exact:true}).waitFor();
   assert.equal(posts.length,["skip","edit"].includes(mode)?1:2);
-  assert.equal(await page.evaluate(()=>localStorage.getItem("sara.pending.qa")),"[]");
+  assert.equal(await page.evaluate(()=>localStorage.getItem("sara.pending.id:1")),"[]");
 });
 
 test("keyboard skip link and reduced motion", async t=>{

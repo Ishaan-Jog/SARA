@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button, ErrorNote, Field, inputClass } from "../../components/ui";
+import { ApiError } from "../../lib/api";
+import type { ContactFields } from "../../lib/types";
+import { ContactInputs } from "../../components/ContactInputs";
 import { isStaff, useAuth } from "../../lib/auth";
 import { useI18n, LANGS, type Lang } from "../../lib/i18n";
 
@@ -10,6 +13,7 @@ export function SignIn() {
   const navigate = useNavigate();
   const from = (useLocation().state as { from?: string } | null)?.from;
   const [mode, setMode] = useState<"signin" | "register">("signin");
+  const [contact, setContact] = useState<ContactFields>({name: "", phone: "", email: null});
   const [username, setUsername] = useState("");
   const [language, setLanguage] = useState<Lang | "">("");
   const [password, setPassword] = useState("");
@@ -22,10 +26,12 @@ export function SignIn() {
     setBusy(true);
     setError(null);
     try {
-      const user = mode === "signin" ? await signIn(username.trim(), password) : await register(username.trim(), password, language as Lang);
+      const user = mode === "signin" ? await signIn(username.trim(), password) : await register(username.trim(), password, language as Lang, contact);
       navigate(from ?? (isStaff(user) ? "/staff" : "/report"), { replace: true });
     } catch (err) {
-      setError((err as Error).message);
+      setError(mode === "register" && err instanceof ApiError && err.status === 409 ? t("username_taken")
+        : mode === "register" && err instanceof ApiError && err.status === 422 ? t("profile_invalid")
+        : (err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -40,6 +46,8 @@ export function SignIn() {
             pattern="[a-z0-9_.\-]+" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} />
         </Field>
         {mode === "register" && (
+          <>
+          <ContactInputs value={contact} onChange={setContact} />
           <Field label={t("preferred_language")} htmlFor="preferred-language">
             <select id="preferred-language" className={inputClass} required value={language}
               onChange={e => setLanguage(e.target.value as Lang)}>
@@ -47,6 +55,7 @@ export function SignIn() {
               {LANGS.map(({code, label}) => <option key={code} value={code} lang={code}>{label}</option>)}
             </select>
           </Field>
+          </>
         )}
         <Field label={t("password")} htmlFor="password" hint={mode === "register" ? t("password_hint") : undefined}>
           <input id="password" type="password" className={inputClass} required

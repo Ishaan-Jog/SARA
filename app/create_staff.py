@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from app.database import SessionLocal
 from app.models import User, Department
-from app.schemas import RegisterRequest
+from app.schemas import AccountCredentials
 from app.security import hash_password
 
 parser = argparse.ArgumentParser()
@@ -32,7 +32,7 @@ if args.role == "admin" and args.department:
 
 password = getpass("Enter password: ")
 
-data = RegisterRequest(
+data = AccountCredentials(
     username=args.username,
     password=password
 )

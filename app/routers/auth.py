@@ -3,7 +3,7 @@ from app import crud
 from app.database import DatabaseSession, write_transaction
 from app.models import User
 from app.schemas import (
-    LanguageUpdate,
+    ProfileUpdate,
     LoginRequest,
     RegisterRequest,
     UserResponse,
@@ -37,6 +37,9 @@ def register(
     with write_transaction(db):
         user = User(
             username=data.username,
+            name=data.name,
+            phone=data.phone,
+            email=data.email,
             password_hash=hash_password(data.password),
             preferred_language=data.preferred_language,
             role="citizen"
@@ -94,9 +97,10 @@ def get_me(user: CurrentUser):
 
 
 @router.patch("/me", response_model=UserResponse)
-def update_language(data: LanguageUpdate, user: CurrentUser, db: DatabaseSession):
+def update_profile(data: ProfileUpdate, user: CurrentUser, db: DatabaseSession):
     with write_transaction(db):
-        user.preferred_language = data.preferred_language
+        for key, value in data.model_dump(exclude_unset=True).items():
+            setattr(user, key, value)
         db.flush()
         response = UserResponse.model_validate(user)
     return response
