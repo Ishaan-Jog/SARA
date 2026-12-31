@@ -46,11 +46,11 @@ def ext03_env():
 
         cid = db.execute(
             text("""
-                INSERT INTO complaints (citizen_id, department_id, title, description, locality, taluka, pincode, urgency, status)
-                VALUES (:uid, :did, 'Burst pipe demo', 'Pipe burst damaged road and streetlight', 'Main Road', 'Nanded', '431601', 3, 'Pending')
+                INSERT INTO complaints (citizen_id, department_id, title, description, locality, taluka, pincode, urgency, status, registration_number)
+                VALUES (:uid, :did, 'Burst pipe demo', 'Pipe burst damaged road and streetlight', 'Main Road', 'Nanded', '431601', 3, 'Pending', :reg)
                 RETURNING id
             """),
-            {"uid": citizen_id, "did": dept_water},
+            {"uid": citizen_id, "did": dept_water, "reg": f"TEST-EXT03-{tag}"},
         ).scalar_one()
         db.commit()
 
