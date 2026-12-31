@@ -52,7 +52,7 @@ def review(
         FROM complaints c WHERE c.restricted OR EXISTS (
             SELECT FROM category_policy m
             WHERE m.mapped AND m.category_id=c.category_id
-            AND (m.sensitive OR m.identity_hiding OR NOT m.auto_resolution_allowed)
+            AND (m.sensitive OR m.identity_hiding)
         ) ORDER BY c.id DESC LIMIT :limit OFFSET :offset
     """),
             dict(limit=limit, offset=offset),

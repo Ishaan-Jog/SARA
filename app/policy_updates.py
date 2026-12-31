@@ -653,8 +653,7 @@ def activate_snapshot(db: Session, snap: ParsedSnapshot, actor_id: int) -> dict[
                 "version": snap.version,
                 "missing": missing,
                 "invalid": json.dumps(invalid),
-                "now_protected": bool(cat_rule["sensitive"] or cat_rule["identity_hiding"]
-                                      or not cat_rule["auto_resolution_allowed"]),
+                "now_protected": bool(cat_rule["sensitive"] or cat_rule["identity_hiding"]),
             },
         )
 

@@ -28,6 +28,7 @@ RULES = {
     "SENSITIVE_CATEGORY": "Category Master marks this category Sensitive: restricted review, no external AI, never auto-closed.",
     "IDENTITY_HIDING": "Category Master requires identity hiding: restricted review with the citizen's identity masked.",
     "MODEL_FLAGGED_SENSITIVE": "Intake flagged possible sensitivity although the category is not sensitive: human review first.",
+    "INTAKE_REQUIRES_REVIEW": "Intake flagged this report for human review.",
     "PERSONAL_DATA_IN_TEXT": "Text contains phone, email or ID numbers: not sent to external AI until an officer reviews it.",
     "LOW_CONFIDENCE": "Intake confidence is below the threshold: human review before AI-assisted handling.",
     "NOT_AUTO_RESOLUTION_ELIGIBLE": "Routed to the department; this category does not allow AI-proposed resolution.",

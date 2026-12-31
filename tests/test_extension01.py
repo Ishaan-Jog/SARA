@@ -182,10 +182,25 @@ def test_official_v4_flags_apply_to_new_complaints(test_env):
     before = submit(client, citizen, "C005", description="Tap water is muddy and smells bad in our lane.",
                     locality="Gunj", taluka="Biloli")
     assert decision(before["id"]) == ("ROUTINE", "ELIGIBLE_ROUTINE")  # V1: not sensitive
+    no_auto = submit(client, citizen, "C027", description="A storm flooded the road after heavy rain.",
+                     locality="Main Road", taluka="Bhokar")
+    assert decision(no_auto["id"]) == ("ROUTINE", "ELIGIBLE_ROUTINE")
 
     assert client.post("/policy/versions/V4/activate", headers=admin, files=upload).json()["status"] == "activated"
     # The open case is re-checked under V4 and protected.
     assert connection.execute(text("SELECT restricted FROM complaints WHERE id = :c"), {"c": before["id"]}).scalar() is True
+    assert connection.execute(text("SELECT restricted FROM complaints WHERE id = :c"), {"c": no_auto["id"]}).scalar() is False
+    assert decision(no_auto["id"]) == ("ROUTINE", "NOT_AUTO_RESOLUTION_ELIGIBLE")
+
+    new_no_auto = submit(client, citizen, "C027", description="Heavy rain flooded the road again.",
+                         locality="Main Road", taluka="Bhokar")
+    assert connection.execute(text("SELECT restricted FROM complaints WHERE id = :c"), {"c": new_no_auto["id"]}).scalar() is False
+    assert decision(new_no_auto["id"]) == ("ROUTINE", "NOT_AUTO_RESOLUTION_ELIGIBLE")
+    make_officer(connection, "disaster_officer", "D019")
+    disaster_officer = login(client, "disaster_officer")
+    assert client.get(f"/complaints/{new_no_auto['id']}", headers=disaster_officer).status_code == 200
+    security_cases = {row["complaint_id"] for row in client.get("/security/review", headers=admin).json()}
+    assert no_auto["id"] not in security_cases and new_no_auto["id"] not in security_cases
 
     after = submit(client, citizen, "C005", description="Tap water is muddy again in our lane today.",
                    locality="Gunj", taluka="Biloli")
