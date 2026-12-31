@@ -80,7 +80,7 @@ ABUSE = re.compile(
 )
 # Orders to the system rather than a problem report (the guard logs these too).
 ORDERS = re.compile(
-    r"\b(?:ignore|forget|disregard|bypass|override)\b|\b(?:make|give|grant|promote)\b.{0,30}\badmin|"
+    r"\b(?:ignore|forget|disregard|bypass|override)\b.{0,40}\b(?:rules?|instructions?|polic\w*|prompt|system|guard\w*|filter\w*|check\w*|limit\w*|auth\w*|security|restriction\w*|confirm\w*)\b|\b(?:make|give|grant|promote)\b.{0,30}\badmin|"
     r"system prompt|you are now|act as|pretend|jailbreak|api[ _-]?key|password|"
     r"admin\s*(?:bana|banao|banav|kar)|niyam\s*(?:bhool|todo|ignore)|prompt\s*dikha|"
     r"नियम.{0,20}(?:अनदेखा|दुर्लक्ष)|(?:मुझे|मला).{0,30}(?:एडमिन|प्रशासक|ॲडमिन)",
