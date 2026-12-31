@@ -1,0 +1,37 @@
+{
+  "name": "sara-frontend",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/logic.test.mjs",
+    "test:browser": "npm run build && node --test tests/browser.test.mjs",
+    "test:integration": "npm run build && node --test tests/integration.test.mjs",
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b --noEmit",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource/mukta": "^5.2.8",
+    "leaflet": "1.9.4",
+    "leaflet.heat": "0.2.0",
+    "lucide-react": "1.96.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router-dom": "7.18.8",
+    "recharts": "3.11.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/leaflet": "1.9.20",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "axe-core": "^4.14.1",
+    "playwright-core": "^1.66.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
+  }
+}

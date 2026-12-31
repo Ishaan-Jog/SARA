@@ -1,0 +1,456 @@
+@import "@fontsource/mukta/400.css";
+@import "@fontsource/mukta/500.css";
+@import "@fontsource/mukta/600.css";
+@import "@fontsource/mukta/700.css";
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* SARA tokens: palette from the brief, Mukta for Latin and Devanagari alike. */
+@theme {
+  --font-sans: "Mukta", "Noto Sans Devanagari", system-ui, sans-serif;
+
+  --color-navy: #172B4D;
+  --color-navy-soft: #23395F;
+  --color-primary: #315E91;
+  --color-primary-dark: #264A73;
+  --color-sky: #EAF1F8;
+  --color-page: #F6F8FB;
+  --color-ink: #192A41;
+  --color-muted: #5F6E83;   /* brief's #738196 darkened to pass 4.5:1 on white */
+  --color-line: #DCE3EC;
+  --color-teal: #168B82;
+  --color-teal-soft: #E3F3F1;
+  --color-saffron: #E9A34A;
+  --color-saffron-soft: #FCF1E2;
+  --color-success: #27845B;
+  --color-success-soft: #E5F3EC;
+  --color-warning: #A86F12;  /* text-safe variant of #D69B32 */
+  --color-warning-soft: #FBF1DE;
+  --color-critical: #CF4D4D;
+  --color-critical-dark: #A93636;
+  --color-critical-soft: #FBE9E9;
+
+  --radius-control: 0.5rem;
+  --radius-panel: 0.875rem;
+}
+
+:root {
+  --chart-grid: #E8EDF3;
+  --chart-cursor: #EAF1F8;
+  --chart-tooltip-bg: #FFFFFF;
+}
+
+@layer base {
+  html {
+    background: var(--color-page);
+    color: var(--color-ink);
+    color-scheme: light;
+  }
+  body {
+    font-family: var(--font-sans);
+    font-size: 1.0625rem;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3 {
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-navy);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px white;
+    border-radius: 4px;
+  }
+  ::selection {
+    background: var(--color-sky);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* =====================================================================
+   Dark Mode (html.dark)
+   Keep --color-navy dark for sidebar/buttons, brighten .text-navy for
+   headings, and elevate .bg-white surfaces cleanly.
+   ===================================================================== */
+html.dark {
+  color-scheme: dark;
+  --color-navy: #0D1626;
+  --color-navy-soft: #182740;
+  --color-primary: #5B93D1;
+  --color-primary-dark: #467BB8;
+  --color-sky: #1B2C47;
+  --color-page: #0B111E;
+  --color-ink: #E6EDF7;
+  --color-muted: #9FB0C7;
+  --color-line: #28374E;
+  --color-teal: #4FD1C5;
+  --color-teal-soft: #103234;
+  --color-saffron: #F0B45B;
+  --color-saffron-soft: #362812;
+  --color-success: #58C894;
+  --color-success-soft: #123125;
+  --color-warning: #F0B956;
+  --color-warning-soft: #352710;
+  --color-critical: #F27979;
+  --color-critical-dark: #D65757;
+  --color-critical-soft: #3B181A;
+  --chart-grid: #243349;
+  --chart-cursor: rgba(148, 163, 184, 0.12);
+  --chart-tooltip-bg: #131C2B;
+}
+
+html.dark .bg-white {
+  background-color: #131C2B;
+}
+
+html.dark .text-navy {
+  color: #EBF2FC;
+}
+
+html.dark .hover\:text-navy:hover {
+  color: #FFFFFF;
+}
+
+html.dark .text-\[\#8A5A12\] {
+  color: #F4C475;
+}
+
+html.dark .bg-primary.text-white,
+html.dark .bg-primary-dark.text-white,
+html.dark .bg-critical-dark.text-white,
+html.dark .bg-navy.text-white {
+  color: #FFFFFF;
+}
+
+html.dark .bg-primary {
+  background-color: #2B5B8F;
+}
+
+html.dark .hover\:bg-primary-dark:hover {
+  background-color: #214A75;
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea {
+  color-scheme: dark;
+}
+
+html.dark :focus-visible {
+  outline: 3px solid #7DB4F5;
+  box-shadow: 0 0 0 2px #0B111E;
+}
+
+html.dark ::selection {
+  background: #23406B;
+  color: #FFFFFF;
+}
+
+/* Recharts dark & accessibility contrast overrides */
+html.dark .recharts-default-tooltip,
+html.a11y-dark-contrast .recharts-default-tooltip {
+  background-color: var(--chart-tooltip-bg) !important;
+  border-color: var(--color-line) !important;
+  color: var(--color-ink) !important;
+}
+
+html.dark .recharts-tooltip-label,
+html.dark .recharts-tooltip-item,
+html.a11y-dark-contrast .recharts-tooltip-label,
+html.a11y-dark-contrast .recharts-tooltip-item {
+  color: var(--color-ink) !important;
+}
+
+html.dark .recharts-tooltip-cursor,
+html.a11y-dark-contrast .recharts-tooltip-cursor {
+  fill: var(--chart-cursor) !important;
+}
+
+html.dark .recharts-cartesian-axis-tick-value,
+html.a11y-dark-contrast .recharts-cartesian-axis-tick-value {
+  fill: var(--color-muted) !important;
+}
+
+html.dark .recharts-cartesian-grid line,
+html.a11y-dark-contrast .recharts-cartesian-grid line,
+html.dark .recharts-cartesian-axis-line,
+html.a11y-dark-contrast .recharts-cartesian-axis-line,
+html.dark .recharts-cartesian-axis-tick-line,
+html.a11y-dark-contrast .recharts-cartesian-axis-tick-line {
+  stroke: var(--chart-grid) !important;
+}
+
+html.a11y-high-contrast .recharts-default-tooltip {
+  background-color: #FFFFFF !important;
+  border: 2px solid #000000 !important;
+  color: #000000 !important;
+}
+
+html.a11y-high-contrast .recharts-tooltip-label,
+html.a11y-high-contrast .recharts-tooltip-item {
+  color: #000000 !important;
+}
+
+html.a11y-high-contrast .recharts-cartesian-axis-tick-value {
+  fill: #000000 !important;
+}
+
+/* =====================================================================
+   Accessibility Contrast Modes
+   Placed after html.dark so they cleanly override both light & dark modes.
+   ===================================================================== */
+
+/* Dark Contrast: deep black ground, white ink, bright yellow accents */
+html.a11y-dark-contrast {
+  color-scheme: dark;
+  --color-navy: #000000;
+  --color-navy-soft: #1A1A1A;
+  --color-primary: #FFE066;
+  --color-primary-dark: #FFD43B;
+  --color-sky: #1E1E1E;
+  --color-page: #000000;
+  --color-ink: #FFFFFF;
+  --color-muted: #E5E5E5;
+  --color-line: #FFFFFF;
+  --color-teal: #5EEAD4;
+  --color-teal-soft: #0A2525;
+  --color-saffron: #FFE066;
+  --color-saffron-soft: #2E2600;
+  --color-success: #86EFAC;
+  --color-success-soft: #082412;
+  --color-warning: #FFE066;
+  --color-warning-soft: #2E2600;
+  --color-critical: #FCA5A5;
+  --color-critical-dark: #DC2626;
+  --color-critical-soft: #330B0B;
+  --chart-grid: #404040;
+  --chart-cursor: rgba(255, 224, 102, 0.16);
+  --chart-tooltip-bg: #0D0D0D;
+}
+
+html.a11y-dark-contrast .bg-white {
+  background-color: #0D0D0D;
+}
+
+html.a11y-dark-contrast .text-navy,
+html.a11y-dark-contrast .hover\:text-navy:hover,
+html.a11y-dark-contrast .text-\[\#8A5A12\] {
+  color: #FFFFFF;
+}
+
+html.a11y-dark-contrast a:not([class*="bg-"]),
+html.a11y-dark-contrast .text-primary {
+  color: #FFE066;
+}
+
+html.a11y-dark-contrast .bg-primary,
+html.a11y-dark-contrast .hover\:bg-primary-dark:hover {
+  background-color: #FFE066;
+  color: #000000;
+}
+
+html.a11y-dark-contrast .bg-primary.text-white {
+  color: #000000;
+}
+
+html.a11y-dark-contrast .bg-navy {
+  background-color: #000000;
+  border-color: #FFFFFF;
+}
+
+html.a11y-dark-contrast .border,
+html.a11y-dark-contrast .border-b,
+html.a11y-dark-contrast .border-t,
+html.a11y-dark-contrast .border-line {
+  border-color: #B3B3B3;
+}
+
+html.a11y-dark-contrast :focus-visible {
+  outline: 3px solid #FFE066;
+  box-shadow: 0 0 0 2px #000000;
+}
+
+/* High Contrast: stark white ground, pure black ink & borders, vivid blue links */
+html.a11y-high-contrast {
+  color-scheme: light;
+  --color-navy: #000000;
+  --color-navy-soft: #1F1F1F;
+  --color-primary: #0033AA;
+  --color-primary-dark: #001F6B;
+  --color-sky: #E6EEFF;
+  --color-page: #FFFFFF;
+  --color-ink: #000000;
+  --color-muted: #1A1A1A;
+  --color-line: #000000;
+  --color-teal: #004D47;
+  --color-teal-soft: #E0F5F3;
+  --color-saffron: #8A4B00;
+  --color-saffron-soft: #FFF1D6;
+  --color-success: #0B5D2A;
+  --color-success-soft: #E2F7E9;
+  --color-warning: #6E4200;
+  --color-warning-soft: #FFF2CC;
+  --color-critical: #990000;
+  --color-critical-dark: #7A0000;
+  --color-critical-soft: #FFE5E5;
+  --chart-grid: #737373;
+  --chart-cursor: #E6EEFF;
+  --chart-tooltip-bg: #FFFFFF;
+}
+
+html.a11y-high-contrast .bg-white {
+  background-color: #FFFFFF;
+}
+
+html.a11y-high-contrast .text-navy,
+html.a11y-high-contrast .hover\:text-navy:hover,
+html.a11y-high-contrast .text-\[\#8A5A12\] {
+  color: #000000;
+}
+
+html.a11y-high-contrast .bg-primary {
+  background-color: #0033AA;
+  color: #FFFFFF;
+}
+
+html.a11y-high-contrast .border,
+html.a11y-high-contrast .border-b,
+html.a11y-high-contrast .border-t,
+html.a11y-high-contrast .border-line {
+  border-color: #000000;
+}
+
+html.a11y-high-contrast :focus-visible {
+  outline: 3px solid #0033AA;
+  box-shadow: 0 0 0 2px #FFFFFF;
+}
+
+/* =====================================================================
+   Accessibility Tool Effects
+   Filters target #root so the portal-rendered AccessibilityMenu stays crisp.
+   ===================================================================== */
+
+/* Highlight Links */
+html.a11y-highlight-links a,
+html.a11y-highlight-links nav a,
+html.a11y-highlight-links header a {
+  text-decoration: underline !important;
+  text-decoration-thickness: 2px !important;
+  text-underline-offset: 3px !important;
+  background-color: #FFF3B0 !important;
+  color: #0B1F44 !important;
+  outline: 1.5px solid #B07D00 !important;
+  border-radius: 3px;
+}
+
+html.dark.a11y-highlight-links a,
+html.a11y-dark-contrast.a11y-highlight-links a {
+  background-color: #FFE066 !important;
+  color: #000000 !important;
+  outline: 1.5px solid #FFFFFF !important;
+}
+
+/* Invert & Saturation (composed cleanly so both can be active together) */
+html.a11y-invert #root {
+  filter: invert(1) hue-rotate(180deg);
+}
+html.a11y-invert #root img {
+  filter: invert(1) hue-rotate(180deg);
+}
+html.a11y-saturation-low #root {
+  filter: saturate(0.15);
+}
+html.a11y-saturation-high #root {
+  filter: saturate(1.85);
+}
+html.a11y-invert.a11y-saturation-low #root {
+  filter: invert(1) hue-rotate(180deg) saturate(0.15);
+}
+html.a11y-invert.a11y-saturation-high #root {
+  filter: invert(1) hue-rotate(180deg) saturate(1.85);
+}
+
+/* Line Height */
+html.a11y-line-height-relaxed body,
+html.a11y-line-height-relaxed p,
+html.a11y-line-height-relaxed li,
+html.a11y-line-height-relaxed td,
+html.a11y-line-height-relaxed th {
+  line-height: 1.85 !important;
+}
+html.a11y-line-height-loose body,
+html.a11y-line-height-loose p,
+html.a11y-line-height-loose li,
+html.a11y-line-height-loose td,
+html.a11y-line-height-loose th {
+  line-height: 2.15 !important;
+}
+
+/* Text Spacing */
+html.a11y-text-spacing-wide body,
+html.a11y-text-spacing-wide #root * {
+  letter-spacing: 0.05em !important;
+  word-spacing: 0.14em !important;
+}
+html.a11y-text-spacing-wider body,
+html.a11y-text-spacing-wider #root * {
+  letter-spacing: 0.1em !important;
+  word-spacing: 0.25em !important;
+}
+
+/* Big Cursor */
+html.a11y-big-cursor,
+html.a11y-big-cursor body,
+html.a11y-big-cursor * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' stroke='%23fff' stroke-width='1.5' d='M4 2l16 10-7.2 1.8L9.5 21z'/%3E%3C/svg%3E") 4 2, auto !important;
+}
+html.a11y-big-cursor a,
+html.a11y-big-cursor button,
+html.a11y-big-cursor select,
+html.a11y-big-cursor [role="button"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 24 24'%3E%3Cpath fill='%23FFE066' stroke='%23000' stroke-width='1.8' d='M4 2l16 10-7.2 1.8L9.5 21z'/%3E%3C/svg%3E") 4 2, pointer !important;
+}
+
+/* Hide Images cleanly while preserving layout */
+html.a11y-hide-images #root img {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+/* Screen reader visual cue on focus/hover */
+html.a11y-screen-reader #root [tabindex]:focus,
+html.a11y-screen-reader #root a:focus,
+html.a11y-screen-reader #root button:focus {
+  outline: 3px dashed #E9A34A !important;
+  outline-offset: 3px !important;
+}
+
+@keyframes sara-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.55; }
+  50% { transform: scale(1.18); opacity: 0.15; }
+}
+@keyframes sara-dot {
+  0%, 80%, 100% { opacity: 0.25; }
+  40% { opacity: 1; }
+}
+@keyframes sara-fill {
+  from { background-color: var(--color-saffron-soft); }
+  to { background-color: transparent; }
+}
+.anim-pulse { animation: sara-pulse 1.6s ease-in-out infinite; }
+.anim-dot { animation: sara-dot 1.2s infinite; }
+.anim-fill { animation: sara-fill 1.6s ease-out; }
+
+/* Admin impact map: OpenStreetMap tiles shown dark to match the panel. */
+.sara-dark-tiles { filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.9) saturate(0.55); }
