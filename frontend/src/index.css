@@ -451,3 +451,6 @@ html.a11y-screen-reader #root button:focus {
 .anim-pulse { animation: sara-pulse 1.6s ease-in-out infinite; }
 .anim-dot { animation: sara-dot 1.2s infinite; }
 .anim-fill { animation: sara-fill 1.6s ease-out; }
+
+/* Admin impact map: OpenStreetMap tiles shown dark to match the panel. */
+.sara-dark-tiles { filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.9) saturate(0.55); }

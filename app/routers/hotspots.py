@@ -317,3 +317,50 @@ def decide_inspection(data: InspectionDecision, db: DatabaseSession, user: Curre
                                      dedupe_key=f"hotspot-inspection-{inspection_id}")
     return {"id": inspection_id, "status": status}
 
+
+
+@router.get("/hotspots/map-points")
+def map_points(db: DatabaseSession, user: CurrentUser, include_history: bool = True,
+               lookback_days: int = Query(default=365, ge=1, le=3650)):
+    """Every complaint, counted per place, for the admin impact map heat layer.
+
+    Counts only: no names, contacts or complaint text. Restricted and sensitive cases
+    add to the counts but never to the category labels.
+    """
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admins only")
+    places: dict[tuple[str, str], dict] = {}
+
+    def add(taluka, locality, status, category, private, source):
+        taluka = (taluka or "").strip() or "Unknown"
+        locality = (locality or "").strip() or taluka
+        key = (taluka.casefold(), locality.casefold())
+        p = places.setdefault(key, {"taluka": taluka, "locality": locality, "total": 0, "open": 0,
+                                    "live": 0, "history": 0, "categories": {}})
+        p["total"] += 1
+        p[source] += 1
+        if status not in ("Resolved", "Closed", "resolved", "closed"):
+            p["open"] += 1
+        if category and not private:
+            p["categories"][category] = p["categories"].get(category, 0) + 1
+
+    for r in db.execute(text("""
+        SELECT c.taluka, c.locality, c.status, cat.name AS category,
+               (c.restricted OR coalesce(p.sensitive, false) OR coalesce(p.identity_hiding, false)) AS private
+        FROM complaints c
+        LEFT JOIN categories cat ON cat.id = c.category_id
+        LEFT JOIN category_policy p ON p.category_id = c.category_id
+        WHERE c.created_at >= now() - make_interval(days => :days)"""), {"days": lookback_days}).mappings():
+        add(r["taluka"], r["locality"], r["status"], r["category"], r["private"], "live")
+    if include_history:
+        for r in db.execute(text("""
+            SELECT broad_location_taluka AS taluka, broad_location_locality AS locality, status,
+                   category, (sensitive OR identity_hiding) AS private
+            FROM demo_grievances""")).mappings():
+            add(r["taluka"], r["locality"], r["status"], r["category"], r["private"], "history")
+    out = []
+    for p in places.values():
+        top = sorted(p["categories"].items(), key=lambda kv: -kv[1])[:3]
+        out.append({**p, "categories": [{"name": n, "count": c} for n, c in top]})
+    out.sort(key=lambda p: -p["total"])
+    return {"places": out, "total": sum(p["total"] for p in out), "include_history": include_history}
